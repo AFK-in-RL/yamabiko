@@ -74,7 +74,7 @@ administrator rights, which creating the network adapter needs:
   new: see *Limits*.
 
 All traffic now goes through the tunnel, except domestic addresses, which stay
-on your ordinary connection (`route.china-direct`), and names found to be
+on your ordinary connection (`route.domestic`), and names found to be
 served domestically (see *How names are sorted*). Without administrator rights,
 set `socks-listen = "127.0.0.1:1080"` instead of `tun-addr` and point
 applications at that proxy.
@@ -106,9 +106,15 @@ from `gui/`; see [gui/README.md](gui/README.md).
   `nodes`. Fetching it again replaces what it gave last time and keeps the
   nodes you added by hand.
 - **Routing by address.** Domestic addresses have no need of the detour:
-  `route.china-direct` keeps a bundled list of mainland China's address
-  ranges off the tunnel, `route.direct` does the same for ranges of your
-  own, and `route.rules` takes rules such as `cidr,8.8.8.0/24,direct`.
+  `route.domestic = "jp"` names the country that is home, by its two-letter
+  code, and the networks registered to it stay off the tunnel; `"none"`
+  keeps no country's. Left out, it is `"cn"` (`route.china-direct`, the
+  key's older form, is still read). The table of every country's networks is
+  built in, from the regional registries' delegations: it says who holds a
+  network, not where its hosts are, so a site served from a network
+  registered elsewhere goes through the tunnel unless a rule or a probe says
+  otherwise. `route.direct` does the same for ranges of your own, and
+  `route.rules` takes rules such as `cidr,8.8.8.0/24,direct`.
 - **Routing by application.** With `[apps]` turned on, each application goes
   into one of three groups: `direct` (not tunnelled), `smart` (tunnelled, and
   its DNS goes to a resolver reached through the tunnel, `apps.smart-dns`, so
@@ -144,10 +150,12 @@ from `gui/`; see [gui/README.md](gui/README.md).
   routes that lose least, each way, by itself: nothing to set here.
 - **A choice of how the tunnel looks.** `[obfs]` leaves no fixed bytes in any
   packet. `look = "quic"` with `look-name = "a.site.example"`, in its place
-  and over UDP, opens each session as a browser's HTTP/3 handshake to that
-  site and gives every packet the form of a QUIC packet; the server, run
-  with `-look quic -look-site a.site.example:443`, is that site to anyone
-  who probes it. In a `tsubasa://` link: `look=quic&sni=a.site.example`.
+  and over UDP, opens each session as Chrome opens an HTTP/3 connection to
+  that site, its first flight Chrome 158's as captured, and gives every
+  packet the form of a QUIC packet; `look = "tls"` over fake-TCP or TCP opens
+  the flow with Chrome's TLS ClientHello. The server, run with
+  `-look quic -look-site a.site.example:443`, is that site to anyone who
+  probes it. In a `tsubasa://` link: `look=quic&sni=a.site.example`.
   tsubasa's *How it works* says what the look does and does not imitate.
 - **TCP as streams.** Where the server runs with `-streams`, a TCP connection
   ends in yamabiko and the server opens it again, so that one layer
@@ -180,11 +188,28 @@ through the tunnel.
   - `keyword,tracker,block`
   - `list,cn.txt,direct`: every name in a file beside the config, in any of
     the forms such lists are published in
+  - `list,https://lists.example.org/ads.txt,block`: the same, of a list at
+    an address. yamabiko fetches it once the tunnel is up, keeps the copy
+    beside the config and fetches it again when it is a day old
+    (`route.refresh` names another age; `"0s"` fetches a list once); a start
+    reads the copy and waits for nothing, and a copy no rule names any more
+    is removed
 
   The most specific rule wins, whatever order the rules are written in.
+- **A list's networks go its way too.** Lists are published with networks
+  beside the names (`IP-CIDR,203.0.113.0/24`, or the range alone). Those of
+  a list that goes direct get routes outside the tunnel; the rest go through
+  it, by the lane the rule names where it names one, and where the rule is
+  `block` their packets are dropped. The narrowest network that holds an
+  address has it, and an address rule written out (`cidr,...`) stands over a
+  list's network of the same width. The routes follow the lists as they
+  change; a network that already has a route of its own keeps that one.
+  IPv6 networks in a list are passed over.
 - **Then a probe.** For a name no rule covers, yamabiko asks a resolver,
   through the tunnel, what a client on a domestic network would be told
-  (`names.subnet` is the network the question names). If that address is one
+  (`names.subnet` is the network the question names: left out, a network of
+  the country `route.domestic` names, and with no country nothing is
+  probed). If that address is one
   that goes direct, the name is served domestically: for the next six hours
   its questions go to domestic resolvers outside the tunnel, and its traffic
   stays outside too. Every other name stays in the tunnel and is resolved
@@ -203,6 +228,21 @@ through the tunnel.
   (`names.remember`, on unless turned off): AES-256-GCM under a key that
   Windows' DPAPI seals for the account yamabiko runs as, or, on Linux, in
   files only root can read. Turned off, what was kept is deleted.
+
+- **Over HTTPS where you say so.** A resolver written as an https address
+  (`domestic = ["https://223.5.5.5/dns-query"]`) is asked as DNS over HTTPS,
+  the same way out as before: from this machine straight to the resolver for
+  the domestic ones, outside the tunnel, so that the network you are on
+  neither reads the questions nor answers them itself. Its host may be a
+  name (`https://dns.alidns.com/dns-query`), which your network's own
+  resolvers are asked for; a probe's resolver is written by its address. The
+  connection is opened when yamabiko starts and kept for three minutes after
+  the last question; one the resolver closes meanwhile is opened again at
+  once, so a question finds it there and takes one round trip, as over UDP.
+  Measured to a public resolver that closes a connection after half a minute
+  without a question: 7 ms over UDP and 7 to 8 ms over HTTPS, after pauses
+  of 45, 90 and 150 seconds too, where a client that connects when it is
+  asked took 24 to 27 ms.
 
 `[names]` holds the resolvers asked and the network a probe asks for. The
 panel's Names page shows which way each name went and why, and saves rules
@@ -263,7 +303,8 @@ rules through the tunnel by the node the lane is set to.
 - **What goes by no lane.** A connection whose name yamabiko never saw (an
   application with encrypted DNS of its own, an address typed in) goes by the
   node in use. An address rule can name a lane for those:
-  `cidr,203.0.113.0/24,work`.
+  `cidr,203.0.113.0/24,work`; so can a list with networks in it
+  (`list,media.txt,media`).
 
 Lanes need `nodes`, each exit as a `tsubasa://` link, and the adapter: a
 configuration with `[lanes]` and `socks-listen`, or without `nodes`, is
@@ -278,14 +319,50 @@ on that lane left by the new one.
 
 ## Limits
 
-- **The tunnel carries IPv4.** While it is up, yamabiko takes the machine's
-  global IPv6 traffic into the adapter and refuses it there, so that
-  applications fall back to IPv4 instead of reaching IPv6 destinations outside
-  the tunnel; `route.ipv6 = "direct"` lets IPv6 bypass the tunnel instead.
-  IPv6 on the local network is not touched. Measured on Windows 11: a TCP
-  connection to an IPv6 address is refused after about two seconds, which is
-  Windows retrying before it believes the refusal; a UDP application is not
-  told and has to time out. On Linux a connection fails in under a millisecond.
+- **IPv6 is refused unless the config has it carried.** While the tunnel is
+  up, yamabiko takes the machine's global IPv6 traffic into the adapter and
+  refuses it there, so that applications fall back to IPv4 instead of
+  reaching IPv6 destinations outside the tunnel; `route.ipv6 = "direct"` lets
+  IPv6 bypass the tunnel instead. IPv6 on the local network is not touched.
+  Measured on Windows 11: a TCP connection to an IPv6 address is refused
+  after about two seconds, which is Windows retrying before it believes the
+  refusal; a UDP application is not told and has to time out. On Linux a
+  connection fails in under a millisecond.
+- **IPv6 through the tunnel** is `route.ipv6 = "tunnel"`, with the adapter's
+  IPv6 address after its IPv4 one: `tun-addr = "10.9.0.2/24,fd09::2/64"`, an
+  address in the IPv6 network of the server's adapter (a server started with
+  `-tun-addr 10.9.0.1/24,fd09::1/64`; one with `-peers` lists the address for
+  its client as it does the IPv4 one). The two are written together or the
+  config is refused. Then:
+  - TCP to an IPv6 address goes as a stream, opened by the exit from its own
+    IPv6 address: the exit needs IPv6 of its own and no more. UDP, ICMPv6, and
+    TCP with `streams.tcp = false` go as packets, which the exit's `-gateway`
+    sends on as it does IPv4's.
+  - What goes direct goes by IPv4. A name a rule sends direct, or a probe
+    finds domestic, is told of no IPv6 address, and a question for the IPv6
+    address of a name not sorted yet waits for the probe as the one for its
+    IPv4 address does. There are no direct IPv6 networks.
+  - A lane's names keep their lane over IPv6, and an address rule may name a
+    lane for an IPv6 network (`cidr,2001:db8:7::/48,work`).
+  - Questions asked of a resolver over IPv6 are read as the others are.
+  - What is carried is global unicast IPv6 (2000::/3). Another site's unique
+    local addresses are not routed in, and what the adapter says to its own
+    link (multicast, link-local) is not sent.
+  - With a unique local address on the adapter (fd00::/8), a system prefers
+    IPv4 for a name that has both kinds of address: IPv6 is what reaches the
+    names and addresses that have nothing else.
+
+  Run on Linux. In namespaces, with two exits and their gateways: ICMPv6,
+  UDP, and TCP both as streams and as packets; a name with IPv6 addresses
+  alone; a direct name told of none; a lane by a name over either family and
+  by an IPv6 network. And from a machine with no IPv6 of its own through an
+  exit on the real network: a service reached over IPv6 saw the exit's IPv6
+  address, and 2 MB came down over it. On FreeBSD 14.5 the adapter had its
+  two addresses and the routes, both families answered as far as the exit,
+  and a stop took all of it out; the network beyond the exit was not
+  reached from there. Windows and macOS go the same way through the adapter
+  and have not been run; nor has a phone, where the adapter is given the
+  address the config names.
 - **DNS.** yamabiko gives its adapter resolvers (`dns`; by default `1.1.1.1`
   and `8.8.8.8`) so that names are resolved by resolvers of your choosing,
   through the tunnel, rather than by whichever the local network hands out.
@@ -385,8 +462,8 @@ them.
 
 `cmd/` also holds three tools that are not part of an installation: `approbe`
 and `procdump` show how per-application routing sees the processes on a
-machine (read-only, no privileges), and `genchnroute` regenerates the
-built-in list of address ranges.
+machine (read-only, no privileges), and `gencountries` regenerates the
+built-in table of each country's address ranges.
 
 ## Relation to tsubasa
 
