@@ -159,7 +159,8 @@ the tsubasa **wire protocol version** and what each can do;
   where the gateway is a link-local address, as an IPv6 one nearly always
   is. The system took it for the loopback's, yamabiko found its route
   missing and stopped, and the wrong route stayed in the table. Found and
-  checked on FreeBSD 14.5; not run on macOS.
+  checked on FreeBSD 14.5; on macOS the route passed its test on a Mac
+  (after the tag), and yamabiko over IPv6 has not run there.
 - **An idle yamabiko comes back by itself when its exit is started again.**
   It made a new session only when it was sending and heard nothing; with no
   traffic it stayed on a session the exit no longer had. Its keepalive now
