@@ -13,6 +13,20 @@ What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
 
+## 310.30 — 2026-12-22
+
+This is 310.29 with a warning, and nothing else; it works with a server of
+310.29.
+
+- **yamabiko warns when TCP goes as packets and not as streams**, in three
+  lines, red on a terminal and in `journalctl`, whatever `verbose` is: when it
+  starts with an exit that takes no streams (a server without `-streams`),
+  when it moves to one, and when `streams.tcp = false`. It says what to do
+  about it. Before, a line was missing from the log and nothing else showed
+  it; most of the speed on a path that loses comes from streams.
+- **Getting started has a fourth step**: look in the log whether TCP goes as
+  streams.
+
 ## 310.29 — 2026-12-22
 
 yamabiko and the server it connects to have to be upgraded together: a build

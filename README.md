@@ -39,10 +39,11 @@ TSUBASA_PASSWORD='a long random secret' \
   tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
 ```
 
-`-streams` is what lets yamabiko carry TCP as streams, and yamabiko says so
-in its log when it starts (`the exit takes streams`). A server without it
-still serves yamabiko and carries its TCP as packets, slower where the path
-loses, with nothing else to say so.
+**Do not leave out `-streams`: most of the speed on a bad path comes from it.**
+With it TCP goes as streams; a server without it still serves yamabiko, and
+TCP goes packet by packet. Of 100 Mbit/s, with 5 % of the packets lost, a
+download gets 87 the first way and 16 to 62 the second. The program has to be
+`tsubasa-tun`: `tsubasa-server` takes no streams.
 
 Add `-multi` to serve more than one client; each then needs a `tun-addr` of
 its own. tsubasa's
@@ -77,6 +78,15 @@ administrator rights, which creating the network adapter needs:
 - **Linux, FreeBSD:** `sudo yamabiko -config yamabiko.toml`
 - **macOS:** `sudo yamabiko -config yamabiko.toml`. The adapter there is
   new: see *Limits*.
+
+**4. Check that TCP goes as streams.** In what yamabiko prints when it starts,
+or on the panel's log page, there has to be a line with
+**`the exit takes streams`**. If it says `PACKET MODE, NOT STREAMS` instead (or
+nothing about it, up to 310.29), the server runs without `-streams`: add it,
+restart the server, and start yamabiko again. Everything works without, but
+the speed.
+[When it is slow](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)
+has the other causes.
 
 All traffic now goes through the tunnel, except domestic addresses, which stay
 on your ordinary connection (`route.domestic`), and names found to be

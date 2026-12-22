@@ -24,7 +24,7 @@ TSUBASA_PASSWORD='a long random secret' \
   tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
 ```
 
-`-streams` があると yamabiko は TCP をストリームとして運び、起動時のログにそう書きます（`the exit takes streams`）。`-streams` なしのサーバーでも yamabiko は動きますが、TCP はパケットのまま運ばれ、損失のある経路では遅くなります。それを知らせる表示はほかにありません。
+**`-streams` を省かないでください。質の悪い経路での速度のほとんどはここから来ます。** 付いていれば TCP はストリームとして運ばれます。付いていないサーバーでも yamabiko は動きますが、TCP はパケットのまま運ばれます。100 Mbit/s の経路でパケットの 5 % が失われるとき、ダウンロードは前者で 87 Mbit/s、後者で 16〜62 Mbit/s です。プログラムは `tsubasa-tun` でなければなりません。`tsubasa-server` はストリームを受け付けません。
 
 複数のクライアントを受け入れるには `-multi` を加えます。その場合、クライアントごとに別の `tun-addr` が必要です。tsubasa の [`deploy/exit.toml.example`](https://github.com/AFK-in-RL/tsubasa/blob/main/deploy/exit.toml.example) は、このコマンドを設定ファイルにしたものです。各行に説明があり、対になる `yamabiko.toml` も載せてあります。サーバーを常時動かすためのユニットは tsubasa の `deploy/systemd/` にあります。
 
@@ -48,6 +48,8 @@ enabled = true
 - **Windows：** <https://www.wintun.net> の `wintun.dll` を `yamabiko.exe` と同じフォルダに置き、管理者として開いたターミナルで `yamabiko.exe -config yamabiko.toml` を実行します。
 - **Linux、FreeBSD：** `sudo yamabiko -config yamabiko.toml`
 - **macOS：** `sudo yamabiko -config yamabiko.toml`。macOS のアダプタは新しい機能です。「制限事項」を参照してください。
+
+**4. TCP がストリームで運ばれているか確かめる。** yamabiko が起動時に表示する内容、またはパネルのログのページに、**`the exit takes streams`** を含む行があるはずです。代わりに `PACKET MODE, NOT STREAMS` と出ていれば（310.29 までのリリースでは何も出なければ）、サーバーが `-streams` なしで動いています。付けてサーバーを再起動し、yamabiko も起動し直してください。付いていなくても、速度以外はすべて普通に動きます。ほかの原因は [When it is slow](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)（英語）にあります。
 
 これですべての通信がトンネルを通ります。例外は、通常の接続のまま通る国内のアドレス（`route.domestic`）と、国内から提供されていると判定された名前（「名前の振り分け」を参照）です。管理者権限がない場合は、`tun-addr` の代わりに `socks-listen = "127.0.0.1:1080"` を設定し、アプリケーションをそのプロキシに向けてください。プロキシは受け取ったものをすべてトンネルに通します。
 
