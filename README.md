@@ -544,6 +544,11 @@ wire protocol, specified in that repository's `PROTOCOL.md`. `yamabiko
 - A group, for questions and talk: <https://t.me/tsubasahub>
 - A channel, for releases and notices: <https://t.me/tsubasafly>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/AFK-in-RL/yamabiko/stats/stars-dark.svg">
+  <img src="https://raw.githubusercontent.com/AFK-in-RL/yamabiko/stats/stars.svg" alt="yamabiko: stars and forks over time" width="100%">
+</picture>
+
 ## License
 
 The [PolyForm Noncommercial License 1.0.0](LICENSE)
