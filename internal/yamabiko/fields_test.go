@@ -334,6 +334,7 @@ control = "127.0.0.1:9301"
 transport = "tcp"
 tcp-sni = "example.com"
 tcp-insecure = true
+mode = "proxy"
 socks-listen = "0.0.0.0:1080"
 reorder = true
 reorder-hold = "30ms"

@@ -146,7 +146,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(doc.Str("socks-listen", "")) != "" {
+	if proxyListen(doc) != "" {
 		return errors.New("the configuration sets socks-listen: that is the proxy mode, which has no adapter")
 	}
 	if doc.Bool("gateway.enabled", false) {

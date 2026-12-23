@@ -71,7 +71,7 @@ var knownKeys = map[string]bool{
 	"apps.enabled": true, "apps.smart-dns": true,
 	"apps.direct": true, "apps.smart": true, "apps.proxy": true,
 	"transport": true, "tcp-sni": true, "tcp-insecure": true,
-	"socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
+	"mode": true, "socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
 	"subscription.url": true, "subscription.updated": true, "subscription.nodes": true,
 	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
 	"names.remember": true, "names.serve-stale": true,
@@ -180,7 +180,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		}
 	}
 	tunAddr := doc.Str("tun-addr", "")
-	if tunAddr == "" && strings.TrimSpace(doc.Str("socks-listen", "")) == "" {
+	if tunAddr == "" && proxyListen(doc) == "" {
 		return nil, errors.New("tun-addr required (e.g. tun-addr = \"10.9.0.2/24\")")
 	}
 
@@ -248,7 +248,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	// With the adapter, the host's traffic goes into the tunnel, and the
 	// tunnel's own wire must not: see wireControl.
 	tunName := doc.Str("tun", "yamabiko0")
-	if strings.TrimSpace(doc.Str("socks-listen", "")) == "" {
+	if proxyListen(doc) == "" {
 		cfg.Control = wireControl(tunName)
 		probeControl = cfg.Control
 	}
@@ -361,7 +361,7 @@ func run(path string, verbose bool) {
 
 	// SOCKS/HTTP "system proxy" mode: no TUN, no admin — a netstack originates
 	// proxied connections over the tunnel. Mutually exclusive with the TUN path.
-	if socksAddr := strings.TrimSpace(doc.Str("socks-listen", "")); socksAddr != "" {
+	if socksAddr := proxyListen(doc); socksAddr != "" {
 		ctx, stop := untilStopped()
 		defer stop()
 		if err := runSocksMode(ctx, doc, cfg, addrs, exitNames, socksAddr, path, nil); err != nil {

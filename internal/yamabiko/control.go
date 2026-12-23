@@ -794,7 +794,7 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			list = append(list, map[string]any{"name": n, "links": socksLinks(d, n, keys[n])})
 		}
 		writeJSON(w, map[string]any{
-			"listen": d.Str("socks-listen", ""),
+			"listen": proxyListen(d),
 			"keys":   list,
 		})
 	})

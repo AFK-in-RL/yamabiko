@@ -45,6 +45,10 @@ TCP goes packet by packet. Of 100 Mbit/s, with 5 % of the packets lost, a
 download gets 88 the first way and 10 to 64 the second. The program has to be
 `tsubasa-tun`: `tsubasa-server` takes no streams.
 
+Where you can choose the server, take one whose processor has AVX-512, GFNI
+and VAES (Intel from Ice Lake, AMD from Zen 4): tsubasa's README has
+[what they are worth](https://github.com/AFK-in-RL/tsubasa#which-server-to-take).
+
 Add `-multi` to serve more than one client; each then needs a `tun-addr` of
 its own. tsubasa's
 [`deploy/exit.toml.example`](https://github.com/AFK-in-RL/tsubasa/blob/main/deploy/exit.toml.example)
@@ -111,9 +115,9 @@ has the other causes.
 All traffic now goes through the tunnel, except domestic addresses, which stay
 on your ordinary connection (`route.domestic`), and names found to be
 served domestically (see *How names are sorted*). Without administrator rights,
-set `socks-listen = "127.0.0.1:1080"` instead of `tun-addr` and point
-applications at that proxy, which sends everything it is given through the
-tunnel.
+set `socks-listen = "127.0.0.1:1080"` and point applications at that proxy,
+which sends everything it is given through the tunnel. `mode = "adapter"`
+makes it the adapter again with that line left where it is.
 
 [Routing](docs/routing.md) says how to write what goes where.
 [`yamabiko.example.toml`](yamabiko.example.toml) lists every setting with
