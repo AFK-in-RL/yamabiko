@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="gui/docs/logo-dark.png">
-    <img src="gui/docs/logo.png" alt="yamabiko" height="130">
+    <source media="(prefers-color-scheme: dark)" srcset="gui/docs/cover-dark.png">
+    <img src="gui/docs/cover.png" alt="yamabiko: やまびこ、みちびく！ (Yamabiko, michibiku!)" width="100%">
   </picture>
 </p>
 
