@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
+	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/yamabiko/internal/socks"
-	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 func TestComposeTOMLPreservesNewTransportFields(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
+	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/yamabiko/internal/countries"
-	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // fieldDefaults is what the program takes for the keys a config may leave
