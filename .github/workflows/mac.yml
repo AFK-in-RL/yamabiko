@@ -137,7 +137,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: mobile/vpn
         run: |
-          brew install xcodegen
+          brew install xcodegen ldid
           mkdir -p Frameworks
           cp -R ../../Yamabiko.xcframework Frameworks/
           xcodegen generate
@@ -146,10 +146,28 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           # The application with its extension inside, as built: for the
           # holder of a developer identity to sign.
+          #
+          # Built with signing off, neither binary carries the entitlements
+          # its target declares: they are put in only when a build is signed.
+          # That leaves the package unusable even where no Apple signature is
+          # asked for -- TrollStore, which keeps whatever entitlements a
+          # binary carries, installs it and the system then refuses to make
+          # the VPN, neither side holding packet-tunnel-provider. So the
+          # declared entitlements are fakesigned in with ldid before packing.
+          # A holder of a developer identity signing the package afterwards
+          # signs over them with their own, as before.
           APP=build/Build/Products/Release-iphoneos/YamabikoVPN.app
           test -d "$APP/PlugIns/YamabikoTunnel.appex"
           mkdir Payload
           cp -R "$APP" Payload/
+          ldid -SApp/App.entitlements Payload/YamabikoVPN.app/YamabikoVPN
+          ldid -STunnel/Tunnel.entitlements \
+            Payload/YamabikoVPN.app/PlugIns/YamabikoTunnel.appex/YamabikoTunnel
+          # The package is worth nothing if either side lost them again.
+          for bin in Payload/YamabikoVPN.app/YamabikoVPN \
+                     Payload/YamabikoVPN.app/PlugIns/YamabikoTunnel.appex/YamabikoTunnel; do
+            ldid -e "$bin" | grep -q packet-tunnel-provider
+          done
           zip -qr yamabiko-vpn-unsigned.ipa Payload
           ls -la yamabiko-vpn-unsigned.ipa
       - uses: actions/upload-artifact@v4
