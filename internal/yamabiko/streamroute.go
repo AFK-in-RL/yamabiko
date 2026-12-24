@@ -80,10 +80,11 @@ const (
 	tcpRST = 0x04
 	tcpACK = 0x10
 
-	flowIdle    = 30 * time.Minute // a connection silent this long is forgotten
-	flowClosing = time.Minute      // and one that has sent FIN or RST, after this
-	udpIdle     = 2 * time.Minute  // a UDP flow silent this long (the engine lets go of it in one)
-	flowSweep   = 30 * time.Second
+	flowIdle     = 30 * time.Minute // a connection silent this long is forgotten
+	flowClosing  = time.Minute      // and one that has sent FIN or RST, after this
+	udpIdle      = 2 * time.Minute  // a UDP flow silent this long (the engine lets go of it in one)
+	flowSweep    = 30 * time.Second
+	maxFlowTable = 65536
 )
 
 func newStreamRouter(engine injector, tcp, udp bool) *streamRouter {
@@ -177,6 +178,13 @@ func (r *streamRouter) RouteOutbound(pkt []byte) bool {
 				return false
 			}
 			return true // a connection from before: it stays in the tunnel
+		}
+		if len(r.flows) >= maxFlowTable {
+			r.sweepLocked(now)
+			if len(r.flows) >= maxFlowTable {
+				r.mu.Unlock()
+				return true
+			}
 		}
 		f = &flowState{stream: r.available(k.udp, k.dst.Addr())}
 		r.flows[k] = f

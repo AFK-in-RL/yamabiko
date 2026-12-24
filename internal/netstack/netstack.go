@@ -37,9 +37,16 @@ import (
 	"github.com/sagernet/gvisor/pkg/waiter"
 )
 
-const nicID = 1
+const (
+	nicID       = 1
+	maxMTU      = 65535
+	maxUDPRelay = 2048
+)
 
-const maxMTU = 65535
+var (
+	tcpCopyPool = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+	udpCopyPool = sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }}
+)
 
 // udpRelayIdle tears down a spliced UDP flow that has been silent this long. UDP
 // never signals EOF, so without this every direct UDP flow (DNS, QUIC) would leak
@@ -81,6 +88,7 @@ type Engine struct {
 	cancel    context.CancelFunc
 	mu        sync.Mutex // serializes relay registration with Close
 	relays    sync.WaitGroup
+	udpSem    chan struct{}
 	closeOnce sync.Once
 
 	cTCP, cUDP, cDialFail atomic.Uint64
@@ -107,7 +115,7 @@ func New(mtu uint32, dialer Dialer, out func([]byte) error) (*Engine, error) {
 			tcp.NewProtocol, udp.NewProtocol,
 		},
 	})
-	ep := channel.New(512, mtu, "")
+	ep := channel.New(2048, mtu, "")
 	keep := false
 	defer func() {
 		if !keep {
@@ -130,9 +138,21 @@ func New(mtu uint32, dialer Dialer, out func([]byte) error) (*Engine, error) {
 		{Destination: header.IPv4EmptySubnet, NIC: nicID},
 		{Destination: header.IPv6EmptySubnet, NIC: nicID},
 	})
+	// Tune gVisor TCP for high-BDP paths: SACK + autotuned 8 MiB send/recv buffers.
+	sack := tcpip.TCPSACKEnabled(true)
+	_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &sack)
+	mod := tcpip.TCPModerateReceiveBufferOption(true)
+	_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &mod)
+	rcvRange := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4 << 10, Default: 512 << 10, Max: 8 << 20}
+	_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &rcvRange)
+	sndRange := tcpip.TCPSendBufferSizeRangeOption{Min: 4 << 10, Default: 512 << 10, Max: 8 << 20}
+	_ = s.SetTransportProtocolOption(tcp.ProtocolNumber, &sndRange)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	e := &Engine{stack: s, ep: ep, dialer: dialer, out: out, dialTO: 10 * time.Second, ctx: ctx, cancel: cancel}
+	e := &Engine{
+		stack: s, ep: ep, dialer: dialer, out: out, dialTO: 10 * time.Second,
+		ctx: ctx, cancel: cancel, udpSem: make(chan struct{}, maxUDPRelay),
+	}
 
 	tcpFwd := tcp.NewForwarder(s, 0, 2048, e.onTCP)
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpFwd.HandlePacket)
@@ -209,13 +229,22 @@ func (e *Engine) onTCP(r *tcp.ForwarderRequest) {
 }
 
 func (e *Engine) onUDP(r *udp.ForwarderRequest) bool {
+	select {
+	case e.udpSem <- struct{}{}:
+	default:
+		return false
+	}
 	id := r.ID()
 	var wq waiter.Queue
 	ep, terr := r.CreateEndpoint(&wq)
 	if terr != nil {
+		<-e.udpSem
 		return false
 	}
-	go e.relay("udp", gonet.NewUDPConn(&wq, ep), id)
+	go func() {
+		defer func() { <-e.udpSem }()
+		e.relay("udp", gonet.NewUDPConn(&wq, ep), id)
+	}()
 	return true
 }
 
@@ -265,7 +294,10 @@ func splice(a, b net.Conn, idle time.Duration) {
 		if idle > 0 {
 			copyIdle(dst, src, idle)
 		} else {
-			if _, err := io.Copy(dst, src); err != nil {
+			bp := tcpCopyPool.Get().(*[]byte)
+			_, err := io.CopyBuffer(dst, src, *bp)
+			tcpCopyPool.Put(bp)
+			if err != nil {
 				_ = a.Close()
 				_ = b.Close()
 				done <- struct{}{}
@@ -286,13 +318,21 @@ func splice(a, b net.Conn, idle time.Duration) {
 	<-done
 }
 
-// copyIdle copies src->dst, resetting an idle read deadline before each read so a
-// flow that goes silent for idle is torn down (the caller then closes dst, which
-// unblocks the opposite direction). One datagram per Read preserves UDP boundaries.
+// copyIdle copies src->dst, refreshing an amortized idle read deadline so a
+// flow that goes silent for idle is torn down without calling SetReadDeadline
+// on every single UDP packet. One datagram per Read preserves UDP boundaries.
 func copyIdle(dst, src net.Conn, idle time.Duration) {
-	buf := make([]byte, 64*1024)
+	bp := udpCopyPool.Get().(*[]byte)
+	defer udpCopyPool.Put(bp)
+	buf := *bp
+	var deadline time.Time
+	refresh := idle / 2
 	for {
-		_ = src.SetReadDeadline(time.Now().Add(idle))
+		now := time.Now()
+		if deadline.IsZero() || deadline.Sub(now) < refresh {
+			deadline = now.Add(idle)
+			_ = src.SetReadDeadline(deadline)
+		}
 		n, err := src.Read(buf)
 		if n > 0 || err == nil { // zero-length UDP datagrams are still messages
 			if _, werr := dst.Write(buf[:n]); werr != nil {
