@@ -652,11 +652,16 @@ func (rw clientRW) Read(p []byte) (int, error)  { return rw.r.Read(p) }
 func (rw clientRW) Write(p []byte) (int, error) { return rw.c.Write(p) }
 func (rw clientRW) Close() error                { return rw.c.Close() }
 
+var socksCopyPool = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+
 // splice copies bytes in both directions until either side ends.
 func splice(a io.ReadWriteCloser, b net.Conn) {
 	done := make(chan struct{}, 2)
 	cp := func(dst io.Writer, src io.Reader, closeDst func()) {
-		if _, err := io.Copy(dst, src); err != nil {
+		bp := socksCopyPool.Get().(*[]byte)
+		_, err := io.CopyBuffer(dst, src, *bp)
+		socksCopyPool.Put(bp)
+		if err != nil {
 			_ = a.Close()
 			_ = b.Close()
 		} else {

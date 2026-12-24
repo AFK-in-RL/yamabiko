@@ -30,7 +30,10 @@ const (
 	udpIdle       = 2 * time.Minute // a destination quiet this long is let go
 	udpMaxTargets = 256             // destinations one association may have at once
 	udpQueue      = 64              // datagrams waiting for a destination's connection
+	udpSockBuf    = 4 << 20         // 4 MiB socket buffers for QUIC/HTTP3 bursts
 )
+
+var udpBufPool = sync.Pool{New: func() any { b := make([]byte, 65535+300); return &b }}
 
 // udpAssociate answers a UDP ASSOCIATE and relays until the TCP connection
 // ends. want is the client's own address as the request gave it (port 0:
@@ -46,6 +49,8 @@ func (s *Server) udpAssociate(ctx context.Context, c net.Conn, br *bufio.Reader,
 		_, _ = c.Write([]byte{0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
+	_ = pc.SetReadBuffer(udpSockBuf)
+	_ = pc.SetWriteBuffer(udpSockBuf)
 	defer pc.Close()
 	bnd := pc.LocalAddr().(*net.UDPAddr)
 	rep := appendSocksAddr([]byte{0x05, 0x00, 0x00}, addrString(bnd.IP), bnd.Port)
@@ -86,7 +91,9 @@ type udpTarget struct {
 }
 
 func (a *association) run(ctx context.Context) {
-	buf := make([]byte, 65535)
+	bp := udpBufPool.Get().(*[]byte)
+	defer udpBufPool.Put(bp)
+	buf := (*bp)[:65535]
 	for {
 		n, from, err := a.pc.ReadFromUDPAddrPort(buf)
 		if err != nil {
@@ -174,12 +181,23 @@ func (a *association) serve(ctx context.Context, t *udpTarget) {
 			}
 		}
 	}()
-	buf := make([]byte, 65535)
+	bp := udpBufPool.Get().(*[]byte)
+	defer udpBufPool.Put(bp)
+	buf := *bp
+	copy(buf, hdr)
+	payload := buf[len(hdr):]
+	var deadline time.Time
+	refresh := udpIdle / 2
 	for {
-		_ = conn.SetReadDeadline(time.Now().Add(udpIdle))
-		n, err := conn.Read(buf)
+		now := time.Now()
+		if deadline.IsZero() || deadline.Sub(now) < refresh {
+			deadline = now.Add(udpIdle)
+			_ = conn.SetReadDeadline(deadline)
+		}
+		n, err := conn.Read(payload)
 		if err != nil {
 			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				deadline = time.Time{}
 				last.Lock()
 				quiet := time.Since(lastSent) >= udpIdle
 				last.Unlock()
@@ -192,8 +210,7 @@ func (a *association) serve(ctx context.Context, t *udpTarget) {
 		a.mu.Lock()
 		client := a.client
 		a.mu.Unlock()
-		out := append(append(make([]byte, 0, len(hdr)+n), hdr...), buf[:n]...)
-		_, _ = a.pc.WriteToUDPAddrPort(out, client)
+		_, _ = a.pc.WriteToUDPAddrPort(buf[:len(hdr)+n], client)
 	}
 }
 
