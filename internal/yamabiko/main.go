@@ -221,6 +221,9 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		Autotune:  doc.Dur("autotune", 0), Report: doc.Dur("report", 0),
 	}
 	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
+	if cfg.Look != "" {
+		cfg.Calibrate = false // avoid 36-packet calibration burst at t=0 under QUIC/TLS disguise
+	}
 	// A process told how much memory to keep within holds less of what its
 	// streams have not sent: see sendBufferFor.
 	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))

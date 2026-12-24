@@ -53,7 +53,7 @@ func PrimeKeys(keys map[string][]byte) error {
 	derived.Lock()
 	defer derived.Unlock()
 	for password, key := range keys {
-		derived.keys[password] = append([]byte(nil), key...)
+		derived.keys[derivedKey(password)] = append([]byte(nil), key...)
 	}
 	return nil
 }

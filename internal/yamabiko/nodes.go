@@ -3,6 +3,9 @@
 package yamabiko
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -21,26 +24,38 @@ import (
 
 const maxConfiguredNodes = 4096
 
-// derived remembers the key each password gave. Deriving one takes a fraction
-// of a second and 64 MiB by design (crypto.DerivePSK), and a config with many
-// nodes names many passwords, again on every probe of them: each is derived
-// once, and one at a time, so the memory is never held twice over.
+// derived remembers the key each password gave, keyed by a per-process
+// HMAC-SHA256 digest so plaintext passwords are not retained in heap memory.
 var derived = struct {
 	sync.Mutex
-	keys map[string][]byte
-}{keys: make(map[string][]byte)}
+	pepper [32]byte
+	keys   map[[sha256.Size]byte][]byte
+}{keys: make(map[[sha256.Size]byte][]byte)}
+
+func init() {
+	_, _ = rand.Read(derived.pepper[:])
+}
+
+func derivedKey(password string) [sha256.Size]byte {
+	mac := hmac.New(sha256.New, derived.pepper[:])
+	mac.Write([]byte(password))
+	var sum [sha256.Size]byte
+	mac.Sum(sum[:0])
+	return sum
+}
 
 // deriveKey is the derivation pskFor remembers; tests count its calls.
 var deriveKey = crypto.DerivePSK
 
 // pskFor is crypto.DerivePSK, remembered.
 func pskFor(password string) []byte {
+	tag := derivedKey(password)
 	derived.Lock()
 	defer derived.Unlock()
-	k, ok := derived.keys[password]
+	k, ok := derived.keys[tag]
 	if !ok {
 		k = deriveKey(password)
-		derived.keys[password] = k
+		derived.keys[tag] = k
 	}
 	return k
 }
@@ -161,8 +176,10 @@ func shapeNode(base relay.Config, n subscribe.Node, psk []byte) nodeBuild {
 	sni := n.SNI
 	if n.Look != "" {
 		// The name is the look's: nothing else wraps the wire, neither the
-		// obfuscation nor, over TCP, a TLS of its own.
+		// obfuscation nor, over TCP, a TLS of its own. Disable calibration
+		// under a disguise so a 36-packet probe burst is not emitted at t=0.
 		cfg.LookName, cfg.Obfs, sni = n.SNI, false, ""
+		cfg.Calibrate = false
 	}
 	cfg.Transport = relayTransportForYamabiko(n.Transport)
 	return nodeBuild{Cfg: cfg, Addr: n.Server, UseTCP: n.Transport == yamabikoTransportTCP, SNI: sni}
