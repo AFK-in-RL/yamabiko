@@ -24,6 +24,13 @@ import 'start_test.dart' show Starter;
 // there; the tests that draw them are skipped otherwise.
 const String previewDir = String.fromEnvironment('PREVIEW');
 
+/// The release this is, as a core of it says it.
+final String release = () {
+  final v = RegExp(r'version: (\d+)\.(\d+)\.')
+      .firstMatch(File('pubspec.yaml').readAsStringSync())!;
+  return '${v[1]}.${v[2]!.padLeft(2, '0')}';
+}();
+
 const exits = [
   'sendai=203.0.113.10:443',
   'tokyo=203.0.113.7:443',
@@ -170,7 +177,7 @@ Map<String, dynamic> flowsJson(int n) => {
 Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
       'active': exits[1],
       'exits': exits,
-      'version': '310.34',
+      'version': release,
       'stats': {
         'rtt_ms': 56.2,
         'min_rtt_ms': 53.0,
@@ -398,8 +405,6 @@ const fieldsJson = <String, dynamic>{
   'look_name': '',
   'paths': 4,
   'transport': 'udp',
-  'tcp_sni': '',
-  'tcp_insecure': false,
   'policy': 'auto',
   'window': 'auto',
   'calibrate': true,
@@ -489,9 +494,7 @@ void main() {
     bigWindow(tester);
     // The panel's own is what pubspec.yaml has, written as a release is.
     await tester.runAsync(loadPanelVersion);
-    final own = RegExp(r'version: (\d+)\.(\d+)\.')
-        .firstMatch(File('pubspec.yaml').readAsStringSync())!;
-    expect(panelVersion, '${own[1]}.${own[2]!.padLeft(2, '0')}');
+    expect(panelVersion, release);
     addTearDown(() => panelVersion = '');
     panelVersion = '310.07';
 
@@ -510,8 +513,8 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey('version'))).data!;
     expect(shown(), '310.07'); // nothing has answered yet
     await tester.pump(const Duration(milliseconds: 60));
-    expect(shown(), '310.34');
-    expect(find.byTooltip('yamabiko 310.34 · panel 310.07'), findsOneWidget);
+    expect(shown(), release);
+    expect(find.byTooltip('yamabiko $release · panel 310.07'), findsOneWidget);
     up = false;
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(seconds: 1));
@@ -703,6 +706,11 @@ void main() {
     expect(c(true, NodeCheck.slowMs).service, Service.delayed);
     expect(c(false, 0).service, Service.suspended);
     expect(c(false, 0).detail, 'no answer');
+    // One under TCP headers is asked over UDP, where it need not answer.
+    final under =
+        NodeCheck.fromJson({'name': 'n', 'ok': false, 'transport': 'faketcp'});
+    expect(under.service, Service.unknown);
+    expect(under.detail, 'not checked');
   });
 
   testWidgets(
@@ -1277,6 +1285,16 @@ void main() {
             tab: 5, then: openPhone));
     testWidgets('settings',
         (t) => picture(t, 'settings', const Look(0, false), tab: 6));
+    testWidgets('settings, paths and sessions, in zh', (t) async {
+      lang.value = Lang.zh;
+      addTearDown(() => lang.value = Lang.en);
+      await picture(t, 'settings-wire-zh', const Look(0, false),
+          tab: 6, size: const Size(1180, 1100), then: (t) async {
+        await t.tap(find.byKey(const ValueKey('to:wire')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+      });
+    });
     // Every section of the form, each as tall as it runs.
     for (final (section, height) in [
       ('routing', 1500.0),

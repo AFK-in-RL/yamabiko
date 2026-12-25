@@ -1,13 +1,15 @@
 # yamabiko as a VPN on iOS
 
-**State: run on one phone, for a short while.** On 2026-12-23 a contributor
-installed the package of 310.29 with TrollStore, its entitlements put in as
-below, and the tunnel carried traffic: their exit saw the session, some
-eleven connections, and about 49 Mbit/s down over five seconds. Memory over
-time, sleep and wake, a change of network and the battery are unchecked. The
-Go side is tested on a desktop (below); the Swift side is compiled and linked
-by the continuous build, the only Mac it has met. A simulator has no VPN
-services to run it with.
+**State: in use on one phone.** A contributor runs it on iOS 16.4, installed
+with TrollStore. Of 310.34, over a day: it carries traffic and goes on after
+sleep; the extension came to 32 to 35 MB of the 50 it may take; the system put
+8 % of the battery down to it, with much testing that day. Three things were
+wrong, and are put right since: the tunnel could end by itself on a change
+between Wi-Fi and mobile data (most likely for want of memory), it did not
+start while the first of its nodes did not answer, and the application showed
+nothing of it. What is new has not been on a phone yet. The Go side is tested
+on a desktop (below); the Swift side is compiled and linked by the continuous
+build, the only Mac it has met. A simulator has no VPN services to run it with.
 
 The trial beside it (`../trial`) runs the proxy inside one application and
 carries that application's own fetches. This is the other thing: the
@@ -57,6 +59,10 @@ of the system and moves single addresses with routes too. Here:
   the VPN configuration.
 - The control plane listens on no port. The application asks its extension
   through provider messages, which reach nobody else.
+- The tunnel is up three seconds after it is turned on at the latest, also
+  when no exit has answered: the application says so, and another can be chosen
+  there. With several nodes and no `active`, they are tried a second apart and
+  the first to answer is it.
 
 Lanes, streams, the names desk with its rules and probes, nodes and exits,
 moves without a restart: as with the command. Not here: rules by application
@@ -89,14 +95,15 @@ the framework, and nothing more.
 
 Not checked by anyone:
 
-- on a device beyond the short run above: the excluded routes being taken,
-  memory under the system's allowance over time, sleep and wake, a change of
-  network, battery;
-- memory above all. Developers report that the system stops a packet tunnel
-  extension at about 50 MB. The Go runtime is told to keep within 36 MB
-  (`Shared.memoryLimitMB`), a guess, and what the exit may send ahead of
-  what the applications have read is held to a quarter of that
-  (`conn-window` sets it).
+- on a device, what has changed since 310.34; and the excluded routes being
+  taken;
+- memory above all. The system ends an extension the moment it passes 50 MB, and
+  leaves no report of it: the VPN has turned itself off. The core is told to
+  keep within what the system says is left as it starts, less 4 MB, and what the
+  exit may send ahead of what the applications have read is held to a quarter of
+  that (`conn-window` sets it). Played on Linux, with two hundred connections, a
+  download, and all of them opened again on another network, the core came to
+  58 MB with 310.34 and comes to 38.
 
 ## Building
 
@@ -126,7 +133,8 @@ targets carry the Network Extensions entitlement with
 To compile without signing, as the continuous build does:
 
     xcodebuild -project YamabikoVPN.xcodeproj -scheme YamabikoVPN \
-      -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+      -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+    sh pack.sh build/Build/Products/Release-iphoneos/YamabikoVPN.app yamabiko-vpn-unsigned.ipa
 
 The unsigned package from that build is on the release page
 (`yamabiko-vpn-unsigned.ipa`). It is for the holder of a membership to
@@ -136,13 +144,10 @@ and a profile for each that carries the Network Extensions entitlement.
 [TrollStore](https://github.com/opa334/TrollStore), on the versions of iOS it
 supports (of those yamabiko runs on: 16.0 to 16.6.1, 16.7 RC and 17.0),
 installs the package as it is, from 310.34 on. It keeps the entitlements a
-binary carries, and one built with signing off carries none, so that with
-the packages before the system refused to make the VPN. The build puts them
-in before it packs:
-
-    ldid -SApp/App.entitlements Payload/YamabikoVPN.app/YamabikoVPN
-    ldid -STunnel/Tunnel.entitlements \
-      Payload/YamabikoVPN.app/PlugIns/YamabikoTunnel.appex/YamabikoTunnel
+binary carries, and one built with signing off carries none; `pack.sh` puts
+them in. The package of 310.34 lacked the two that say which application it is
+(`application-identifier` and `com.apple.developer.team-identifier`): the
+tunnel ran, and the application was let ask it nothing.
 
 Any other phone does not install it unsigned. A developer identity's
 signature replaces these.
@@ -153,7 +158,7 @@ yamabiko's own TOML for the adapter mode, pasted into the application:
 
     nodes  = ["tsubasa://PASSWORD@192.0.2.1:15300?obfs=tls#first", "tsubasa://PASSWORD@192.0.2.2:15300?obfs=tls#second"]
     active = "first"
-    tun-addr = "10.9.0.2/24"
+    tun-addr = "10.9.0.3/24"
 
     [fec]
     enabled = true
@@ -164,6 +169,12 @@ yamabiko's own TOML for the adapter mode, pasted into the application:
     [route]
     rules = ["suffix,example.org,work"]
 
-`tun-addr` is the address the system's adapter is given. The configuration,
-password and all, is kept in the application's own files and in the VPN
-configuration the system keeps for it.
+A server that has an IPv4 and an IPv6 address is best written as one node with
+both (`…@192.0.2.1:15300?obfs=tls&also=2001:db8::1#home`): a session goes by
+each, and on a network where one of them does not get through it goes on by the
+other.
+
+`tun-addr` is the address the system's adapter is given: another than your other
+devices have, or DNS fails on one of them. The configuration, password and all, is
+kept in the application's own files and in the VPN configuration the system keeps
+for it.

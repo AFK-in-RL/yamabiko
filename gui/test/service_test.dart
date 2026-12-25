@@ -519,7 +519,9 @@ void main() {
     Widget page(Future<LogPage> Function(int) read, {int keep = 2000}) =>
         MaterialApp(
             theme: buildTheme(const Look(0, false)),
-            home: Scaffold(body: LogsView(read: read, keep: keep)));
+            home: Scaffold(
+                body: LogsView(
+                    read: (after, {wait = false}) => read(after), keep: keep)));
     String count(WidgetTester tester) =>
         tester.widget<Text>(find.byKey(const ValueKey('log-count'))).data!;
 

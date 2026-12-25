@@ -197,7 +197,7 @@ void main() {
         theme: buildTheme(const Look(0, false)),
         home: Scaffold(
             body: LogsView(
-                read: (after) async => gone
+                read: (after, {wait = false}) async => gone
                     ? throw 'refused'
                     : LogPage(1, [if (after < 1) const LogLine(1, 'up again')]),
                 onDisk: () async => ['panic: as a bug would']))));

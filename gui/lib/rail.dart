@@ -784,7 +784,8 @@ class TrackBoard extends StatelessWidget {
                 Plate(tr('Remarks'), color: context.inkSoft),
                 const SizedBox(width: 8),
                 Expanded(
-                    child: Text(tr('Traffic takes the tracks that lose least.'),
+                    child: Text(
+                        tr('Traffic takes every track that adds speed.'),
                         style: TextStyle(
                             fontSize: 11.5,
                             height: 1.4,

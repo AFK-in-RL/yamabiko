@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -44,6 +45,7 @@ Pair? addressRule(String line) {
 (String number, String unit)? durationParts(String written) {
   final m =
       RegExp(r'^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$').firstMatch(written.trim());
+  if (written.trim() == '0') return ('0', 's');
   if (m == null || written.trim().isEmpty) return null;
   final parts = [
     for (final (i, unit) in const [(1, 'h'), (2, 'm'), (3, 's')])
@@ -87,7 +89,7 @@ String? nodeProblem(Map<String, dynamic> n) {
     return tr('The address is host:port, as in example.org:443.');
   }
   if (look.isNotEmpty && '${n['sni'] ?? ''}'.trim().isEmpty) {
-    return tr('Name the site, as the server has it.');
+    return tr('Name the site to visit.');
   }
   return null;
 }
@@ -102,8 +104,16 @@ Map<String, String> disguises() => {
 
 /// The name a visit to a site goes by over [transport]: QUIC where it opens
 /// over UDP, TLS where it opens under TCP headers.
-String lookOver(String transport) =>
-    const {'tcp', 'faketcp'}.contains(transport) ? 'tls' : 'quic';
+String lookOver(String transport) => transport == 'faketcp' ? 'tls' : 'quic';
+
+/// Whether fake-TCP goes by a driver here, which has to be fetched.
+bool fakeTcpByDriver = Platform.isWindows;
+
+/// What choosing [transport] takes on this system; null for nothing.
+String? takenBy(String transport) => fakeTcpByDriver && transport != 'udp'
+    ? tr('It needs WinDivert\'s two files beside yamabiko.exe, and a game\'s '
+        'anti-cheat may refuse its driver.')
+    : null;
 
 class SettingsView extends StatefulWidget {
   final Api api;
@@ -1535,8 +1545,14 @@ class _SettingsViewState extends State<SettingsView> with Editing {
               _switch(
                   'streams_udp',
                   tr('UDP as datagrams on streams'),
-                  tr('Sent once, where the tunnel\'s repair would recover a '
-                      'lost packet: off unless the exit needs it.')),
+                  tr('For games and calls: on a path that loses, more of them '
+                      'arrive, and sooner. Needs an exit newer than 310.34; '
+                      'leave it off with an older one.')),
+              _switch(
+                  'streams_http3',
+                  tr('Let HTTP/3 through'),
+                  tr('Off, browsers use TCP, which is faster through the '
+                      'tunnel.')),
             ]),
       ];
 
@@ -1545,6 +1561,9 @@ class _SettingsViewState extends State<SettingsView> with Editing {
     final disguise = '${_f['look'] ?? 'none'}' != 'none'
         ? 'look'
         : (_f['obfs_enabled'] == true ? 'obfs' : 'none');
+    final looks = _hasServers
+        ? _nodes.every((n) => '${n['look'] ?? ''}'.isNotEmpty)
+        : disguise == 'look';
     void dress(String as, String over) => setState(() {
           _f['transport'] = over;
           _f['look'] = as == 'look' ? lookOver(over) : 'none';
@@ -1567,7 +1586,8 @@ class _SettingsViewState extends State<SettingsView> with Editing {
         Group(title: tr('Transport and disguise'), children: [
           Setting(
               label: tr('Transport'),
-              help: tr('UDP unless the path does not pass it.'),
+              help: takenBy(transport) ??
+                  tr('UDP unless the path does not pass it.'),
               control: _dropdown(
                   transport,
                   {
@@ -1577,19 +1597,9 @@ class _SettingsViewState extends State<SettingsView> with Editing {
                   },
                   (v) => dress(disguise, v),
                   key: ValueKey('set:transport#$_loads'))),
-          if (transport == 'tcp' || transport == 'auto') ...[
-            _text(
-                'tcp_sni',
-                tr('TLS server name'),
-                tr('Named, the TCP stream is wrapped in TLS that asks for '
-                    'it. Empty, plain TCP.'),
-                hint: 'www.example.com'),
-            _switch('tcp_insecure', tr('Accept any certificate'),
-                tr('For a server with a certificate it signed itself.')),
-          ],
           Setting(
               label: tr('Disguise'),
-              help: tr('The same on both ends. A public server needs one.'),
+              help: tr('A server from 312.25 on follows it.'),
               control: _dropdown(
                   disguise, disguises(), (v) => dress(v, transport),
                   key: ValueKey('set:disguise#$_loads'))),
@@ -1604,7 +1614,7 @@ class _SettingsViewState extends State<SettingsView> with Editing {
                 },
                 whenAbsent: 'none'),
           if (disguise == 'look')
-            _text('look_name', tr('Site'), tr('As the server has it.'),
+            _text('look_name', tr('Site'), tr('A real one with HTTP/3.'),
                 hint: 'www.example.org'),
         ]),
       Group(title: tr('Paths and sessions'), children: [
@@ -1612,12 +1622,14 @@ class _SettingsViewState extends State<SettingsView> with Editing {
             'paths',
             tr('Paths'),
             tr('Each has its own source port, which routers may send another '
-                'way; those that lose least are used. UDP only.')),
+                'way. Traffic takes all that add speed.')),
         _duration(
             'hop',
             tr('A new session about every'),
             tr('From fresh source ports, with a handshake of its own; '
-                'connections go on across it. Empty: never.')),
+                'connections go on across it. Empty: 15 minutes for one that '
+                'looks like a visit to a site, never for another. 0: never.'),
+            whenEmpty: looks ? '15m' : ''),
         _duration('keepalive', tr('Keepalive every'),
             tr('What an idle session sends so that the path keeps it.')),
         _number('mtu', tr('Largest datagram'), null, unit: 'B'),
@@ -1632,9 +1644,9 @@ class _SettingsViewState extends State<SettingsView> with Editing {
             'conn_window',
             tr('Connection window'),
             tr('The most yamabiko holds that applications have not read yet, '
-                'as 32M (K, M, G). One download has up to a quarter; more is '
-                'faster over a long, fast path. Empty: 32M, or less under a '
-                'memory limit.'),
+                'as 32M (K, M, G). One download has up to half; more is faster '
+                'over a long, fast path. Empty: 32M, or less under a memory '
+                'limit.'),
             hint: '32M'),
       ]),
       Group(title: tr('Sizes the path drops'), children: [
@@ -2174,12 +2186,12 @@ class _NodeDialogState extends State<NodeDialog> {
                     isExpanded: true,
                     initialValue: transport,
                     decoration: InputDecoration(
-                        isDense: true, labelText: tr('Transport')),
+                        isDense: true,
+                        labelText: tr('Transport'),
+                        helperText: takenBy(transport),
+                        helperMaxLines: 3),
                     items: [
                       const DropdownMenuItem(value: 'udp', child: Text('UDP')),
-                      if (transport == 'tcp') // retired: shown where it is set
-                        const DropdownMenuItem(
-                            value: 'tcp', child: Text('TCP')),
                       DropdownMenuItem(
                           value: 'faketcp', child: Text(tr('Fake-TCP'))),
                       DropdownMenuItem(
@@ -2202,8 +2214,7 @@ class _NodeDialogState extends State<NodeDialog> {
                     decoration: InputDecoration(
                         isDense: true,
                         labelText: tr('Disguise'),
-                        helperText: tr(
-                            'The same on both ends. A public server needs one.')),
+                        helperText: tr('A server from 312.25 on follows it.')),
                     items: [
                       for (final d in disguises().entries)
                         DropdownMenuItem(value: d.key, child: Text(d.value)),
@@ -2214,12 +2225,7 @@ class _NodeDialogState extends State<NodeDialog> {
                 if (_disguise == 'look')
                   _field('sni', tr('Site'),
                       hint: 'www.example.org',
-                      helper: tr('As the server has it.'))
-                else if (transport == 'tcp')
-                  _field('sni', tr('TLS server name'),
-                      hint: 'www.example.com',
-                      helper: tr('Named, the TCP stream is wrapped in TLS that '
-                          'asks for it. Empty, plain TCP.')),
+                      helper: tr('A real one with HTTP/3.')),
                 if (_problem != null)
                   Text(_problem!,
                       key: const ValueKey('node-problem'),

@@ -5,13 +5,123 @@ is built against. The first is the generation of the wire formats: releases
 of one generation work together, and it moves, by ten, when both ends have to
 be upgraded. The second counts the builds of that generation that went to the
 release tests; the ones that passed are the releases, so their numbers rise
-with gaps. As a Go module the same release is `v1.300.1`. Releases before
-300.01 were numbered as [semantic versions](https://semver.org), the last of
-them 1.0.0-rc.3.
+with gaps. (312 is of the generation of 310.) As a Go module the same release is
+`v1.300.1`. Releases before 300.01 were numbered as
+[semantic versions](https://semver.org), the last of them 1.0.0-rc.3.
 
 What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
+
+## 312.25 — 2026-12-25
+
+Downloads up to twice as fast, pages sooner, a disguise that keeps to a browser's
+ways, and far less memory. It works with a server of any 310; for the speed, update
+both ends.
+
+### When you update
+
+- **`transport = "tcp"` and `"auto"` are gone**, and `transport=tcp` in a link: they
+  are read as `udp`, and the log says so. Where UDP does not get through, write
+  `faketcp-auto`.
+- **Two devices on one server: start it with `-multi`, and give each a `tun-addr` of
+  its own.** The command in the README lacked it. Pages opened on both and DNS failed
+  on one, and nothing said why; the server's log does now.
+- **Look at `[fec]` in your file.** The first start used to write `min = 1`, which
+  sends repairs also where nothing is lost: for a game twice as many bytes again. Make
+  it 0 (in the panel: Settings, loss repair).
+- **Take the new `yamabiko.service`.** Under the old one routing by application saw no
+  program, and every connection went by the default group. Installing the program
+  leaves the old one in place.
+- Go 1.27.5 or later is needed to build it.
+
+### Faster
+
+- **Downloads are up to twice as fast.** On real paths: 273 Mbit/s before and 558
+  now over 190 ms that lose nothing, 123 and 179 over 230 ms that lose 6 to 29 %, 75
+  and 128 over one that others keep busy in the evening. A larger `conn-window` helps
+  where a path loses; it did harm there, and could stop the connection for good. On
+  Linux a download takes half the processor time.
+- **With `paths` above 1 they go by every path that adds something**, with a server as
+  new, and uploads too: 170 and 303 Mbit/s with four, late in the evening.
+- **What is asked for beside a download does not wait for it.** On that path the
+  slowest tenth of small requests took 715 ms, and take 378 with one path and 373 with
+  four; pages of 100 kB took 264 ms where a path loses in spells, and take 179
+  (simulated).
+- **Pages are there sooner**, with a server as new. The first after connecting took
+  269 ms over 65 ms and takes 217, and one after some minutes of nothing 170 and 144
+  (simulated). Next to none comes a round trip late for what was lost; one in fifty did.
+- **Browsers use TCP through the tunnel**, by which eight sites were there a fifth
+  sooner, and a download had 112 Mbit/s where HTTP/3 had 65. `streams.http3 = true` lets
+  HTTP/3 through (in the panel: Settings, Streams).
+- **A download keeps its rate** when the path's round trip gets longer (67 of 100
+  Mbit/s were left, and 96 are; simulated), and after a change of session.
+- **Fake-TCP is twice as fast**, with a server as new: 482 to 582 Mbit/s before and
+  967 to 1064 now between two Linux machines. It goes by all of `paths`, and over
+  IPv6; on Windows it takes a third less processor time. With `"faketcp-auto"` a long
+  download finds out whether it is the faster. On Windows that loads WinDivert's
+  driver, beside which a game's anti-cheat may refuse to run: keep to `"udp"` where
+  that matters.
+- **Games and calls are on time where a path loses.** Over 60 ms with 10, 30 and 50 %
+  lost each way the slowest of a hundred datagrams took 86, 219 and 380 ms, there and
+  back, and take 62. Each end does it for what it sends: update the server too.
+- **`streams.udp = true` is worth trying**, with a server as new. Games and calls go
+  as datagrams on streams: over three real paths that lose 14 to 21 % none of a game's
+  was lost for good, and the slowest hundredth came 3, 3 and 72 ms late, for 24, 22 and
+  108. With an older server leave it off.
+
+### The disguise
+
+- **It is set here alone**, with a server as new, which knows what each client wears,
+  answers in the same, and is to whoever probes it the site that you name. With an
+  older one both ends still have to agree.
+- **"As a visit to a site" does as Chrome does.** It opens as that does, ends once
+  nothing has been open for half a minute, and comes back with what is asked for next,
+  on another network too. One in use is left for another every 10 to 20 minutes, at a
+  rest (`hop`). It costs no speed: 1044 Mbit/s for 900, where a processor is the limit.
+- **Any tunnel gives itself away less**, with a server as new. At rest one flow speaks
+  once in 10 to 20 seconds, where all spoke together every five, and each packet has a
+  third less around what it carries.
+
+### The program and the panel
+
+- **Far less memory.** With 125 000 names in lists yamabiko held 122 MB on Linux, and
+  holds 34 to 45. The panel has about 30 MB for 77, and 1 to 3 while it is hidden. It
+  is told when something changes, where it asked every second.
+- **On Windows the tunnel no longer waits behind other programs.** With every
+  processor busy (a game, a build) one packet in ten took 13 to 60 ms through it, and
+  takes 0.3. yamabiko runs above normal priority, unless somebody has set another.
+- **A node may have more than one address**: `also=` in its link names an IPv6 one,
+  say. A session goes by each, and goes on where one does not get through.
+- **With several nodes and no `active`, the first to answer is used.** They are tried in
+  their order, a second apart. It was the first, whether it answered or not.
+- **Many connections opened at once all go through**, with a server as new: of 600
+  it closed some 70. And one whose port had just been in use no longer hangs for up
+  to a minute.
+- **A connection that is broken off no longer looks as if it had ended.** To the
+  application and to the site it did, always, and half a file, where nothing says how
+  long it is, passed for a whole one. Either sees a reset now, as without a tunnel; a
+  program that uses the proxy still sees an end. And with a server as new the short
+  answers that a site resets the connection behind all arrive, where three in five did
+  not, and those by which it refuses an upload, where four in five did not.
+- **A node with IPv6 alone in the list no longer keeps yamabiko from starting** on a
+  network that has none.
+- **A path that loses much is no longer taken for dead while little goes by it.** With
+  `paths = 4` and 30 % lost each way one was left alone for some seconds about once in
+  ten minutes (simulated).
+
+### iOS
+
+All three were reported by wwalt1a. The new package has not been on a phone yet.
+
+- **The tunnel no longer turns itself off on a change of network.** The system ends a
+  VPN that passes 50 MB: with two hundred connections opened again and a download it
+  came to 58, and comes to 38 (played on Linux). If the system ends it all the same,
+  the application says so.
+- **It is on while its exit does not answer**, too, and another can be chosen. It gave
+  up after twenty seconds.
+- **The application shows its tunnel** where TrollStore installed it: the exit, the
+  bytes, the lanes and the log.
 
 ## 310.34 — 2026-12-23
 

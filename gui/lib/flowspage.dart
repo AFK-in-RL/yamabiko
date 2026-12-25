@@ -4,8 +4,6 @@
 // way and how fast (GET /flows), the busiest first; and the way a site goes,
 // changed where it is seen.
 
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'editing.dart';
@@ -13,6 +11,7 @@ import 'l10n.dart';
 import 'namespage.dart';
 import 'rail.dart';
 import 'theme.dart';
+import 'follow.dart';
 
 /// One connection, as yamabiko has it.
 class Flow {
@@ -74,11 +73,13 @@ class Flow {
 class FlowPage {
   final int at; // the core's clock, in milliseconds
   final List<Flow> flows;
-  const FlowPage(this.at, this.flows);
+  final String? since; // its mark
+  const FlowPage(this.at, this.flows, [this.since]);
 
   factory FlowPage.fromJson(Map<String, dynamic> j) => FlowPage(
       (j['at_ms'] as num?)?.toInt() ?? 0,
-      [for (final f in (j['flows'] as List?) ?? const []) Flow.fromJson(f)]);
+      [for (final f in (j['flows'] as List?) ?? const []) Flow.fromJson(f)],
+      j['since'] as String?);
 }
 
 /// The connections of one program, or of one program to one site by one way.
@@ -107,7 +108,7 @@ class _Group {
 enum _Which { all, tunnel, direct, failed }
 
 class FlowsView extends StatefulWidget {
-  final Future<FlowPage> Function() read;
+  final Future<FlowPage> Function([String? since]) read;
 
   /// Closes the connections to a name and to what is under it.
   final Future<void> Function(String name) cut;
@@ -130,11 +131,9 @@ class FlowsView extends StatefulWidget {
   State<FlowsView> createState() => _FlowsViewState();
 }
 
-class _FlowsViewState extends State<FlowsView> {
+class _FlowsViewState extends State<FlowsView> with Follow {
   FlowPage? _page;
   String? _error;
-  Timer? _timer;
-  bool _reading = false;
 
   final _find = TextEditingController();
   final _findFocus = FocusNode();
@@ -159,17 +158,11 @@ class _FlowsViewState extends State<FlowsView> {
   @override
   void initState() {
     super.initState();
-    _read();
     _waysToo();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      // Not behind another page.
-      if (TickerMode.valuesOf(context).enabled) _read();
-    });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _find.dispose();
     _findFocus.dispose();
     super.dispose();
@@ -187,12 +180,11 @@ class _FlowsViewState extends State<FlowsView> {
     } catch (_) {/* the ways are shown, and not changed */}
   }
 
-  Future<void> _read() async {
-    if (_reading) return;
-    _reading = true;
+  @override
+  Future<String?> ask(String? since) async {
     try {
-      final page = await widget.read();
-      if (!mounted) return;
+      final page = await widget.read(since);
+      if (!mounted) return null;
       final was = _page;
       final secs = was == null ? 0.0 : (page.at - was.at) / 1000;
       final before = {for (final f in was?.flows ?? const <Flow>[]) f.id: f};
@@ -210,11 +202,22 @@ class _FlowsViewState extends State<FlowsView> {
         _error = null;
         _warm();
       });
+      return page.since ?? '';
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
-    } finally {
-      _reading = false;
+      return null;
     }
+  }
+
+  /// Nothing has carried anything since: the speeds are none, and what was
+  /// busy cools.
+  @override
+  bool still() {
+    setState(() {
+      _rates = const {};
+      _warm();
+    });
+    return _heat.values.any((h) => h >= 1);
   }
 
   void _warm() {
@@ -295,7 +298,7 @@ class _FlowsViewState extends State<FlowsView> {
       await widget.saveFields(fields);
       await widget.cut(rule.value);
       said = '${rule.value} → ${wayWord(way)}';
-      await _read();
+      await ask(null);
     } catch (e) {
       said = '$e';
     }

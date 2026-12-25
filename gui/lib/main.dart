@@ -30,6 +30,7 @@ import 'devicespage.dart';
 import 'editing.dart';
 import 'firststart.dart';
 import 'flowspage.dart';
+import 'follow.dart';
 import 'l10n.dart';
 import 'logs.dart';
 import 'namespage.dart';
@@ -157,7 +158,7 @@ class YamabikoApp extends StatelessWidget {
           title: 'yamabiko',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(l),
-          home: home ?? HomeShell(window: appWindow),
+          home: OnScreen(child: home ?? HomeShell(window: appWindow)),
         ),
       ),
     );
@@ -192,13 +193,21 @@ class Api {
 
   void close() => _client.close();
 
-  Future<Status> status() async {
-    final r = await _client
-        .get(Uri.parse('$base/status'))
-        .timeout(const Duration(seconds: 3));
-    if (r.statusCode != 200) throw 'HTTP ${r.statusCode}';
-    return Status.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  /// What yamabiko has at [path], or, to a question that is to [wait], once it
+  /// has something else, however long that takes.
+  Future<Map<String, dynamic>> _see(String path, bool wait) async {
+    final asked = _client.get(Uri.parse('$base$path'));
+    final r = await (wait ? asked : asked.timeout(const Duration(seconds: 5)));
+    if (r.statusCode != 200) throw 'HTTP ${r.statusCode} ${r.body}'.trim();
+    return jsonDecode(r.body) as Map<String, dynamic>;
   }
+
+  /// The same, of what gives its answers a mark: [since] is that of the last.
+  Future<Map<String, dynamic>> _news(String path, String? since) =>
+      _see(since == null ? path : '$path?since=$since', since != null);
+
+  Future<Status> status([String? since]) async =>
+      Status.fromJson(await _news('/status', since));
 
   /// Moves to [name], an exit or a node, without a restart: the core reaches
   /// it beside the one in use and moves only once it answers (up to 20 s).
@@ -288,13 +297,8 @@ class Api {
   }
 
   /// What is under way (GET /flows).
-  Future<FlowPage> flows() async {
-    final r = await _client
-        .get(Uri.parse('$base/flows'))
-        .timeout(const Duration(seconds: 5));
-    if (r.statusCode != 200) throw 'HTTP ${r.statusCode}';
-    return FlowPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
+  Future<FlowPage> flows([String? since]) async =>
+      FlowPage.fromJson(await _news('/flows', since));
 
   /// Closes the connections to [name] and to what is under it, so that who had
   /// them opens others.
@@ -336,13 +340,8 @@ class Api {
   }
 
   /// Which way names have been going, and why (GET /names).
-  Future<NamesReport> names() async {
-    final r = await _client
-        .get(Uri.parse('$base/names'))
-        .timeout(const Duration(seconds: 5));
-    if (r.statusCode != 200) throw 'HTTP ${r.statusCode}';
-    return NamesReport.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
+  Future<NamesReport> names([String? since]) async =>
+      NamesReport.fromJson(await _news('/names', since));
 
   /// Which way a name would go, asking nobody (GET /names/try).
   Future<(String, String)> tryName(String name) async {
@@ -357,26 +356,21 @@ class Api {
     return ('${j['verdict'] ?? ''}', '${j['by'] ?? ''}');
   }
 
-  /// The lines yamabiko logged after the one numbered [after].
-  Future<LogPage> logs(int after) async {
-    final r = await _client
-        .get(Uri.parse('$base/logs?after=$after'))
-        .timeout(const Duration(seconds: 5));
-    if (r.statusCode != 200) throw 'HTTP ${r.statusCode}';
-    return LogPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
+  /// The lines yamabiko logged after the one numbered [after],
+  /// [wait]ing for the first where there is none yet.
+  Future<LogPage> logs(int after, {bool wait = false}) async =>
+      LogPage.fromJson(await _see(
+          wait ? '/logs?wait&after=$after' : '/logs?after=$after', wait));
 
-  /// The keys devices give at the SOCKS5 entry (GET /socks/keys); with a
-  /// [method] of POST or DELETE, after making or revoking the key [name].
-  Future<DeviceKeys> socksKeys([String method = 'GET', String? name]) async {
-    final uri = Uri.parse(name == null
-        ? '$base/socks/keys'
-        : '$base/socks/keys?name=${Uri.encodeQueryComponent(name)}');
-    final r = await (switch (method) {
-      'POST' => _client.post(uri),
-      'DELETE' => _client.delete(uri),
-      _ => _client.get(uri),
-    })
+  /// The keys devices give at the SOCKS5 entry (GET /socks/keys).
+  Future<DeviceKeys> socksKeys([String? since]) async =>
+      DeviceKeys.fromJson(await _news('/socks/keys', since));
+
+  /// Makes a key [name], or revokes it, and gives the keys there are then.
+  Future<DeviceKeys> setKey(String name, {required bool revoke}) async {
+    final uri =
+        Uri.parse('$base/socks/keys?name=${Uri.encodeQueryComponent(name)}');
+    final r = await (revoke ? _client.delete(uri) : _client.post(uri))
         .timeout(const Duration(seconds: 8));
     if (r.statusCode != 200) {
       throw r.body.trim().isEmpty ? 'HTTP ${r.statusCode}' : r.body.trim();
@@ -447,6 +441,9 @@ class Status {
   /// Whether yamabiko starts with Windows, where it is a service of it.
   final bool? withSystem;
 
+  /// The mark of this answer: a question with it is answered with the next.
+  final String? since;
+
   /// The lanes of the configuration, each set to a node of its own.
   final List<Lane> lanes;
 
@@ -463,7 +460,8 @@ class Status {
       this.version = '',
       this.waiting,
       this.withSystem,
-      int? score])
+      int? score,
+      this.since])
       : servers = servers ??
             [
               if (tracks.isNotEmpty)
@@ -523,6 +521,7 @@ class Status {
       },
       switch (j['service']) { {'auto': final bool auto} => auto, _ => null },
       (j['score'] as num?)?.toInt(),
+      j['since'] as String?,
     );
   }
 }
@@ -570,7 +569,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell>
-    with TrayListener, WindowListener {
+    with TrayListener, WindowListener, Follow {
   late Api _api = widget.api ?? Api.at(controlAddress(_launcher));
   int _index = 0;
 
@@ -583,8 +582,6 @@ class _HomeShellState extends State<HomeShell>
   bool _switching = false;
   String? _pending; // exit we are switching TO (drives the chip spinner)
   String? _laneBusy; // the lane being set to another node
-  Timer? _timer;
-  bool _polling = false;
   // What the last check of every exit found, by exit as the core names it.
   Map<String, NodeCheck> _checks = const {};
   // The names it checked, in the configuration's order: with nodes, more of
@@ -772,9 +769,7 @@ class _HomeShellState extends State<HomeShell>
       trayManager.addListener(this);
       windowManager.addListener(this);
     }
-    _poll().then((_) => _checkExits());
     _askVersion();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
   }
 
   /// Asks the core to try every exit once: a handshake each, so this is done
@@ -812,7 +807,6 @@ class _HomeShellState extends State<HomeShell>
       trayManager.removeListener(this);
       windowManager.removeListener(this);
     }
-    _timer?.cancel();
     if (widget.api == null) _api.close();
     super.dispose();
   }
@@ -864,61 +858,23 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
-  Future<void> _poll() async {
-    if (_polling) return;
-    _polling = true;
+  /// Asks how yamabiko is now, whatever it said before.
+  Future<void> _poll() => ask(null);
+
+  @override
+  Future<String?> ask(String? since) async {
     try {
-      final s = await _api.status();
-      final now = widget.now();
-      if (mounted) {
-        setState(() {
-          final prev = _status;
-          final secs = _polledAt == null
-              ? 0.0
-              : now.difference(_polledAt!).inMicroseconds / 1e6;
-          // A core that was restarted counts from nothing again: no rate then,
-          // rather than a negative one.
-          if (prev != null &&
-              secs > 0.2 &&
-              s.bytesUp >= prev.bytesUp &&
-              s.bytesDown >= prev.bytesDown) {
-            _rateUp = (s.bytesUp - prev.bytesUp) / secs;
-            _rateDown = (s.bytesDown - prev.bytesDown) / secs;
-            _history.add((_rateDown!, _rateUp!));
-            if (_history.length > _historyLength) _history.removeAt(0);
-          } else {
-            _rateUp = _rateDown = null;
-          }
-          if (prev != null && secs > 0.2) {
-            final before = {
-              for (final r in prev.servers)
-                for (final t in r.tracks) r.keyOf(t): t
-            };
-            final keys = {
-              for (final r in s.servers)
-                for (final t in r.tracks) r.keyOf(t)
-            };
-            _carried.removeWhere((key, _) => !keys.contains(key));
-            for (final r in s.servers) {
-              for (final t in r.tracks) {
-                // A session made anew counts from nothing: what it has
-                // counted is then what it carried since.
-                final b = before[r.keyOf(t)];
-                final now = t.sent + t.received;
-                final was = b == null ? now : b.sent + b.received;
-                final samples = _carried.putIfAbsent(r.keyOf(t), () => []);
-                samples.add((now >= was ? now - was : now) / secs);
-                if (samples.length > _historyLength) samples.removeAt(0);
-              }
-            }
-          }
-          _polledAt = now;
-          _status = s;
-          _error = null;
-          _misses = 0;
-          _stoppedHere = false;
-        });
-      }
+      final s = await _api.status(since);
+      if (!mounted) return null;
+      final first = _checkedAt == null && _status == null;
+      setState(() {
+        _take(s);
+        _error = null;
+        _misses = 0;
+        _stoppedHere = false;
+      });
+      if (first) _checkExits();
+      return s.since ?? '';
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -928,9 +884,66 @@ class _HomeShellState extends State<HomeShell>
           if (++_misses >= 3 && _status != null) _forget();
         });
       }
-    } finally {
-      _polling = false;
+      return null;
     }
+  }
+
+  /// What it said last it would say now: nothing has gone either way since.
+  /// The strips move on until there is nothing on them.
+  @override
+  bool still() {
+    final s = _status;
+    if (s == null) return false;
+    setState(() => _take(s));
+    return _history.any((r) => r.$1 > 0 || r.$2 > 0) ||
+        _carried.values.any((samples) => samples.any((n) => n > 0));
+  }
+
+  /// Takes [s] for what holds now, and from what it was before the rates.
+  void _take(Status s) {
+    final now = widget.now();
+    final prev = _status;
+    final secs = _polledAt == null
+        ? 0.0
+        : now.difference(_polledAt!).inMicroseconds / 1e6;
+    // A core that was restarted counts from nothing again: no rate then,
+    // rather than a negative one.
+    if (prev != null &&
+        secs > 0.2 &&
+        s.bytesUp >= prev.bytesUp &&
+        s.bytesDown >= prev.bytesDown) {
+      _rateUp = (s.bytesUp - prev.bytesUp) / secs;
+      _rateDown = (s.bytesDown - prev.bytesDown) / secs;
+      _history.add((_rateDown!, _rateUp!));
+      if (_history.length > _historyLength) _history.removeAt(0);
+    } else {
+      _rateUp = _rateDown = null;
+    }
+    if (prev != null && secs > 0.2) {
+      final before = {
+        for (final r in prev.servers)
+          for (final t in r.tracks) r.keyOf(t): t
+      };
+      final keys = {
+        for (final r in s.servers)
+          for (final t in r.tracks) r.keyOf(t)
+      };
+      _carried.removeWhere((key, _) => !keys.contains(key));
+      for (final r in s.servers) {
+        for (final t in r.tracks) {
+          // A session made anew counts from nothing: what it has counted is
+          // then what it carried since.
+          final b = before[r.keyOf(t)];
+          final now = t.sent + t.received;
+          final was = b == null ? now : b.sent + b.received;
+          final samples = _carried.putIfAbsent(r.keyOf(t), () => []);
+          samples.add((now >= was ? now - was : now) / secs);
+          if (samples.length > _historyLength) samples.removeAt(0);
+        }
+      }
+    }
+    _polledAt = now;
+    _status = s;
   }
 
   Future<void> _switchTo(String name) async {
@@ -1161,8 +1174,8 @@ class _HomeShellState extends State<HomeShell>
         4 => LogsView(read: _api.logs, onDisk: _launcher?.lastLines),
         5 => DevicesView(
             load: _api.socksKeys,
-            add: (name) => _api.socksKeys('POST', name),
-            revoke: (name) => _api.socksKeys('DELETE', name),
+            add: (name) => _api.setKey(name, revoke: false),
+            revoke: (name) => _api.setKey(name, revoke: true),
             qr: _api.socksQr),
         _ => SettingsView(
             key: _editing[i],
@@ -1365,23 +1378,29 @@ class NodeCheck {
   final String server;
   final bool ok;
   final int rttMs;
-  const NodeCheck(this.name, this.server, this.ok, this.rttMs);
+
+  /// It goes under TCP headers, and a check asks over UDP alone: no answer says nothing.
+  final bool underTcp;
+  const NodeCheck(this.name, this.server, this.ok, this.rttMs,
+      {this.underTcp = false});
 
   factory NodeCheck.fromJson(Map<String, dynamic> j) => NodeCheck(
         (j['name'] ?? '').toString(),
         (j['server'] ?? '').toString(),
         j['ok'] == true,
         (j['rtt_ms'] as num?)?.toInt() ?? 0,
+        underTcp: '${j['transport']}'.startsWith('faketcp'),
       );
 
   /// An exit that answers within this is running normally; slower is a delay.
   static const slowMs = 400;
 
   Service get service => !ok
-      ? Service.suspended
+      ? (underTcp ? Service.unknown : Service.suspended)
       : (rttMs >= slowMs ? Service.delayed : Service.normal);
 
-  String get detail => ok ? '$rttMs ms' : tr('no answer');
+  String get detail =>
+      ok ? '$rttMs ms' : (underTcp ? tr('not checked') : tr('no answer'));
 }
 
 class _LineChoice extends StatelessWidget {
