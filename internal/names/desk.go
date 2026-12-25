@@ -520,6 +520,10 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 	if start {
 		go d.probe(site, q.Name)
 	}
+	if d.tunnelUsesHTTPS() {
+		d.resolveTunnel(u, q, Decision{Verdict: "foreign", By: "probe"})
+		return false
+	}
 	return true // the question itself goes on through the tunnel meanwhile
 }
 
@@ -528,7 +532,55 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 // answer is due for renewal.
 func (d *Desk) onward(u datagram, q question, dec Decision, now time.Time) bool {
 	served, forward := d.fromCache(u, q, dec, now)
-	return !served || forward
+	if served && !forward {
+		return false
+	}
+	if d.tunnelUsesHTTPS() {
+		d.resolveTunnel(u, q, dec)
+		return false
+	}
+	return true
+}
+
+func (d *Desk) tunnelUsesHTTPS() bool {
+	up, ok := d.opt.Tunnel.(*Upstream)
+	if !ok {
+		return false
+	}
+	for _, s := range up.Servers {
+		if s.URL != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Desk) resolveTunnel(u datagram, q question, dec Decision) {
+	u.Payload = append([]byte(nil), u.Payload...)
+	select {
+	case d.workers <- struct{}{}:
+	default:
+		d.count(func(s *Stats) { s.Failed++ })
+		d.answer(u, reply(u.Payload, q, rcodeServFail))
+		return
+	}
+	go func() {
+		defer func() { <-d.workers }()
+		dec.Asked = "tunnel"
+		ctx, cancel := context.WithTimeout(context.Background(), answerTimeout)
+		resp, err := d.opt.Tunnel.Exchange(ctx, u.Payload)
+		cancel()
+		now := d.opt.Now()
+		if err != nil {
+			d.count(func(s *Stats) { s.Failed++ })
+			dec.Asked, dec.Note = "", "tunnel resolver did not answer"
+			d.record(now, q, dec)
+			d.answer(u, reply(u.Payload, q, rcodeServFail))
+			return
+		}
+		d.record(now, q, dec)
+		d.answer(u, resp)
+	}()
 }
 
 // sorted returns what m holds for key, if a probe sorted it and that still
