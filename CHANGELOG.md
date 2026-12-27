@@ -121,6 +121,8 @@ is new, update the server too.
   set the router to SLAAC.
 - **UDP that goes out directly has room for a burst**, as a browser asks for HTTP/3: of 873
   packets 55 were there, and now all are.
+- **As a proxy without root on Linux, as in a container, it downloads faster on one core**: 513
+  Mbit/s for 309, over 166 ms. The log says how to have the rest.
 - **A link that yamabiko cannot read is no longer quoted in its log**, password and all, nor the
   address of a subscription (found by ObjectiveCharm, tsubasa's pull request 56).
 
