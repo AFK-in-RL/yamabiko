@@ -70,7 +70,7 @@ enabled = true
 
 **4. TCP がストリームで運ばれているか確かめる。** yamabiko が起動時に表示する内容、またはパネルのログのページに、**`the exit takes streams`** を含む行があるはずです。代わりに `PACKET MODE, NOT STREAMS` と出ていれば（310.29 までのリリースでは何も出なければ）、サーバーが `-streams` なしで動いています。付けてサーバーを再起動し、yamabiko も起動し直してください。付いていなくても、速度以外はすべて普通に動きます。ほかの原因は [When it is slow](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)（英語）にあります。
 
-これですべての通信がトンネルを通ります。例外は、通常の接続のまま通る国内のアドレス（`route.domestic`）と、国内から提供されていると判定された名前（「名前の振り分け」を参照）です。管理者権限がない場合は、`socks-listen = "127.0.0.1:1080"` を設定し、アプリケーションをそのプロキシに向けてください。プロキシは受け取ったものをすべてトンネルに通します。この行を残したままアダプタに戻すには `mode = "adapter"` と書きます。
+これですべての通信がトンネルを通ります。例外は、通常の接続のまま通る国内のアドレス（`route.domestic`）と、国内から提供されていると判定された名前（「名前の振り分け」を参照）です。管理者権限がない場合は、`socks-listen = "127.0.0.1:1080"` を設定し、アプリケーションをそのプロキシに向けてください。プロキシは受け取ったものをすべてトンネルに通します。この行を残したままアダプタに戻すには `mode = "adapter"` と書きます。Linux でこのように管理者権限なしで動かす場合や、コンテナの中で動かす場合は、UDP ソケットの受信バッファを 4～8 MB に広げておくと、ダウンロードが速くなります。起動する前に、ホスト側で `sudo sysctl -w net.core.rmem_max=8388608` を実行してください（[理由](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)、英語）。
 
 何をどこへ通すかの書き方は [Routing](docs/routing.md)（英語）にあります。[`yamabiko.example.toml`](yamabiko.example.toml) にすべての設定項目が説明付きで載っています。Windows については [deploy/yamabiko-windows.md](deploy/yamabiko-windows.md)（英語）、macOS については [deploy/yamabiko-macos.md](deploy/yamabiko-macos.md)（英語）に詳しく、Linux 用の systemd ユニットは `deploy/systemd/` にあります。パネルは `gui/` からビルドします。[gui/README.md](gui/README.md)（英語）を参照してください。Mac で `Yamabiko.app` を開く前に必要な操作もそこにあります。
 

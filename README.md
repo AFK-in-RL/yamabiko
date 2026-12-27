@@ -128,7 +128,10 @@ on your ordinary connection (`route.domestic`), and names found to be
 served domestically (see *How names are sorted*). Without administrator rights,
 set `socks-listen = "127.0.0.1:1080"` and point applications at that proxy,
 which sends everything it is given through the tunnel. `mode = "adapter"`
-makes it the adapter again with that line left where it is.
+makes it the adapter again with that line left where it is. On Linux, let a UDP
+socket hold 4 to 8 MB for such a run, or one in a container, and downloads go
+faster: `sudo sysctl -w net.core.rmem_max=8388608` on the host, before it starts
+([why](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)).
 
 [Routing](docs/routing.md) says how to write what goes where.
 [`yamabiko.example.toml`](yamabiko.example.toml) lists every setting with
