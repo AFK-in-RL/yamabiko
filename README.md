@@ -351,6 +351,13 @@ rules written for another client.
   without a question: 7 ms over UDP and 7 to 8 ms over HTTPS, after pauses
   of 45, 90 and 150 seconds too, where a client that connects when it is
   asked took 24 to 27 ms.
+- **DNS on exits without working UDP forwarding.** In `[names]`, set
+  `tunnel-doh = true` and, for example, `probe = ["https://1.1.1.1/dns-query"]`.
+  The desk then sends ordinary tunnel queries to the HTTPS resolvers in
+  `probe` instead of forwarding UDP to the adapter's `dns` addresses. All
+  probe entries must use HTTPS. This is off by default. Direct names, named
+  lanes and queries to other resolvers keep their usual paths. This option
+  does not repair UDP forwarding on the exit.
 
 `[names]` holds the resolvers asked and the network a probe asks for. The
 panel's Names page shows which way each name went and why, and saves rules

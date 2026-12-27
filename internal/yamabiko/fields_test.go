@@ -367,7 +367,8 @@ enabled = true
 auto = true
 remember = true
 domestic = ["223.5.5.5"]
-probe = ["8.8.8.8"]
+probe = ["https://8.8.8.8/dns-query"]
+tunnel-doh = true
 subnet = "101.80.0.0/24"
 serve-stale = "2h"
 [streams]
@@ -592,5 +593,13 @@ func TestFieldsNodesAsFieldsAndThePassword(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(cfgPath); string(after) != string(before) {
 		t.Fatalf("a refused form changed the file")
+	}
+}
+
+func TestTunnelDoHRequiresHTTPS(t *testing.T) {
+	for _, probe := range []string{"[]", `["https://192.0.2.1/dns-query","192.0.2.2"]`} {
+		if _, err := parseNamesConfig(mustDoc(t, "[names]\nauto = false\ntunnel-doh = true\nprobe = "+probe)); err == nil {
+			t.Fatalf("accepted %s", probe)
+		}
 	}
 }

@@ -116,6 +116,8 @@ type cfgFields struct {
 	NamesProbe    []string `json:"names_probe,omitempty"`
 	NamesSubnet   string   `json:"names_subnet,omitempty"`
 	NamesStale    string   `json:"names_serve_stale,omitempty"`
+	// Only an explicit opt-in sends adapter queries to the probe resolvers.
+	NamesTunnelDoH *bool `json:"names_tunnel_doh,omitempty"`
 	// [streams] and the inbound's access ([socks], [socks-keys]); absent
 	// stays absent, as for the names desk.
 	StreamsTCP *bool             `json:"streams_tcp,omitempty"`
@@ -219,6 +221,7 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		AppsSmart:      d.Strs("apps.smart"),
 		AppsProxy:      d.Strs("apps.proxy"),
 		NamesEnabled:   boolField(d, "names.enabled"),
+		NamesTunnelDoH: boolField(d, "names.tunnel-doh"),
 		NamesAuto:      boolField(d, "names.auto"),
 		NamesRemember:  boolField(d, "names.remember"),
 		NamesDomestic:  strsField(d, "names.domestic"),
@@ -472,10 +475,13 @@ func composeTOML(f cfgFields, password string) string {
 	}
 	fmt.Fprintf(&b, "\n[apps]\nenabled = %v\nsmart-dns = %s\ndirect = %s\nsmart = %s\nproxy = %s\n",
 		f.AppsEnabled, q(smartDNS), arr(f.AppsDirect), arr(f.AppsSmart), arr(f.AppsProxy))
-	if f.NamesEnabled != nil || f.NamesAuto != nil || f.NamesRemember != nil || f.NamesDomestic != nil || f.NamesProbe != nil || strings.TrimSpace(f.NamesSubnet) != "" || strings.TrimSpace(f.NamesStale) != "" {
+	if f.NamesTunnelDoH != nil || f.NamesEnabled != nil || f.NamesAuto != nil || f.NamesRemember != nil || f.NamesDomestic != nil || f.NamesProbe != nil || strings.TrimSpace(f.NamesSubnet) != "" || strings.TrimSpace(f.NamesStale) != "" {
 		b.WriteString("\n[names]\n")
 		if f.NamesEnabled != nil {
 			fmt.Fprintf(&b, "enabled = %v\n", *f.NamesEnabled)
+		}
+		if f.NamesTunnelDoH != nil {
+			fmt.Fprintf(&b, "tunnel-doh = %v\n", *f.NamesTunnelDoH)
 		}
 		if f.NamesAuto != nil {
 			fmt.Fprintf(&b, "auto = %v\n", *f.NamesAuto)

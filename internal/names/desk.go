@@ -34,6 +34,7 @@ package names
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -75,6 +76,9 @@ type Options struct {
 	// Domestic asks resolvers outside the tunnel. Tunnel asks through it; it is
 	// what probes go by, and the second resort when Domestic does not answer.
 	Domestic, Tunnel Resolver
+	// TunnelDoH lists adapter resolvers whose ordinary tunnel questions
+	// should use Tunnel over HTTPS. A named lane keeps its own resolver.
+	TunnelDoH []netip.Addr
 	// Subnet is the domestic network a probe asks as for.
 	Subnet netip.Prefix
 	// Own reports a local port as one of the resolvers' own sockets, whose
@@ -565,7 +569,7 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 		// As many probes out as the desk takes on: this one goes as it would
 		// without the desk.
 		d.mu.Unlock()
-		return true
+		return d.forward(u, q, "")
 	}
 	if start {
 		p = &probe{name: q.Name, waiters: map[holdKey]*held{}}
@@ -586,7 +590,7 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 	if start {
 		go d.probe(site, q.Name)
 	}
-	return true // the question itself goes on through the tunnel meanwhile
+	return d.forward(u, q, "") // the question goes on while the probe runs
 }
 
 // onward lets a question go on through the tunnel, unless an answer kept
@@ -594,7 +598,41 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 // answer is due for renewal.
 func (d *Desk) onward(u datagram, q question, dec Decision, now time.Time) bool {
 	served, forward := d.fromCache(u, q, dec, now)
-	return !served || forward
+	return (!served || forward) && d.forward(u, q, dec.Lane)
+}
+
+// forward either passes the UDP packet on or asks the configured HTTPS
+// resolvers. Feed even failures back through RouteInbound: a pending probe
+// may still choose a domestic answer, and a renewal must not reply twice.
+func (d *Desk) forward(u datagram, q question, lane string) bool {
+	if lane != "" || !slices.Contains(d.opt.TunnelDoH, u.Dst.Addr()) {
+		return true
+	}
+	deliver := func(msg []byte) {
+		if pkt, ok := buildUDP(u.Dst, u.Src, msg); ok && d.RouteInbound(pkt) {
+			_ = d.opt.ToApp(pkt)
+		}
+	}
+	select {
+	case d.workers <- struct{}{}:
+	default:
+		d.count(func(s *Stats) { s.Failed++ })
+		deliver(reply(u.Payload, q, rcodeServFail))
+		return false
+	}
+	u.Payload = append([]byte(nil), u.Payload...)
+	go func() {
+		defer func() { <-d.workers }()
+		ctx, cancel := context.WithTimeout(context.Background(), answerTimeout)
+		defer cancel()
+		msg, err := d.opt.Tunnel.Exchange(ctx, u.Payload)
+		if err != nil {
+			d.count(func(s *Stats) { s.Failed++ })
+			msg = reply(u.Payload, q, rcodeServFail)
+		}
+		deliver(msg)
+	}()
+	return false
 }
 
 // sorted returns what m holds for key, if a probe sorted it and that still

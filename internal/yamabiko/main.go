@@ -73,7 +73,7 @@ var knownKeys = map[string]bool{
 	"transport": true, "tcp-sni": true, "tcp-insecure": true, // the last two of the TCP channel that is gone: passed over
 	"mode": true, "socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
 	"subscription.url": true, "subscription.updated": true, "subscription.nodes": true,
-	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
+	"names.tunnel-doh": true, "names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
 	"names.remember": true, "names.serve-stale": true,
 	"streams.tcp": true, "streams.udp": true, "streams.http3": true,
 	"socks.allow": true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>

@@ -56,6 +56,8 @@ type namesConfig struct {
 	Domestic []names.Server
 	Probe    []names.Server
 	Subnet   netip.Prefix
+	// Adapter resolvers to answer over HTTPS, empty by default.
+	TunnelDoH []netip.Addr
 	// ServeStale keeps answers that come through the tunnel and gives them
 	// again, for this long past their TTL while they are renewed; 0 keeps none.
 	ServeStale time.Duration
@@ -166,6 +168,17 @@ func parseNamesConfig(d *conf.Doc) (namesConfig, error) {
 	}
 	if c.Probe, err = resolverList(d, "names.probe", defaultProbeDNS, false); err != nil {
 		return c, err
+	}
+	if d.Bool("names.tunnel-doh", false) {
+		if len(c.Probe) == 0 {
+			return c, fmt.Errorf("names.tunnel-doh requires HTTPS resolvers in names.probe")
+		}
+		for _, s := range c.Probe {
+			if s.URL == "" {
+				return c, fmt.Errorf("names.tunnel-doh requires HTTPS resolvers in names.probe")
+			}
+		}
+		c.TunnelDoH = dnsOrNone(d)
 	}
 	if raw := strings.TrimSpace(d.Str("names.subnet", probeSubnetOf(home))); raw == "" {
 		c.Auto = false // no network to ask as for
@@ -308,6 +321,7 @@ func newDesk(p deskParts) (*names.Desk, error) {
 		Carry6:     p.carry6,
 		Domestic:   domestic,
 		Tunnel:     probe,
+		TunnelDoH:  p.cfg.TunnelDoH,
 		Subnet:     p.cfg.Subnet,
 		Own:        func(port uint16) bool { return probe.Owns(port) || domestic.Owns(port) },
 		Routes:     p.hosts,

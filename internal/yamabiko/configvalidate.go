@@ -92,7 +92,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	for _, key := range []string{
 		"calibrate", "pmtu", "verbose", "reorder",
 		"fec.enabled", "fec.harq", "cc.enabled", "cc.compete", "obfs.enabled",
-		"route.china-direct", "apps.enabled", "names.enabled", "names.auto", "names.remember",
+		"route.china-direct", "apps.enabled", "names.tunnel-doh", "names.enabled", "names.auto", "names.remember",
 		"streams.tcp", "streams.udp", "streams.http3", "gateway.enabled",
 	} {
 		if _, err := docBool(d, key); err != nil {
