@@ -592,6 +592,11 @@ service built on it, needs a separate licence from the author: ask through
 this repository's issues. Copies passed on carry the licence and the
 `Required Notice:` line in [NOTICE](NOTICE).
 
+The author has published it under no other licence. A copy or a port of this
+code that says it is under the MIT licence, the GPL or the AGPL, even in the
+author's name, does not give those rights. A commercial licence comes from the
+author only.
+
 The libraries it is built from keep their own licences (BSD-style for the Go
 standard library and golang.org/x, Apache 2.0 for gVisor and google/btree);
 each release archive lists them, with their texts, in
