@@ -130,7 +130,7 @@ is new, update the server too.
 
 - On a Mac the red button puts it away and does not end it, and it is its own title bar, as
   elsewhere. Its icon is the mark on a white plate with a green rim, as stations have for their
-  numbers.
+  numbers. The iOS application, which had none, has it too, and says its version.
 
 ## 312.25 — 2026-12-25
 
