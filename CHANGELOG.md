@@ -13,6 +13,16 @@ What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
 
+## 313.43 — 2026-12-28
+
+A mend of 313.42, which was taken back the evening it came out. It works with a server of any 310, 312
+or 313. **Update your server too if it is of 313.42**: that one takes a whole processor.
+
+### Fixed
+
+- **A gateway for the devices at home takes no processor by itself on a Linux without `nft`.** With
+  `iptables` alone 313.42 took its rules out and put them in again without an end.
+
 ## 313.42 — 2026-12-28
 
 It works with a server of any 310, 312 or 313. The first visit to a site is faster where the server is
