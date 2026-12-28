@@ -13,6 +13,17 @@ What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
 
+## 313.34 — 2026-12-28
+
+A mend of 313.33. It works with a server of any 310, 312 or 313.
+
+### Fixed
+
+- **A server that you have given a route of its own is reached by it again**, by the second of two lines
+  say. 313.33 took such a route for one by which a network leads traffic around the tunnel, and
+  removed it: nothing got through at all. A network in `route.direct` that has a route of its own goes
+  by that again too, and not into the tunnel. (On Windows such routes were left alone.)
+
 ## 313.33 — 2026-12-28
 
 What you save is in effect at once, a disguise goes on where a network stops its site, and nobody
