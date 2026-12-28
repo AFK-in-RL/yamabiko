@@ -3,6 +3,7 @@
 package yamabiko
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -12,8 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/yamabiko/internal/flows"
+	"github.com/AFK-in-RL/yamabiko/internal/names"
 )
 
 // streamRouter carries the TUN's new TCP connections as streams when the exit
@@ -26,8 +29,8 @@ import (
 // UDP flows go the same way when the exit takes datagrams (relay.OpenUDP): the
 // engine ends each flow here and the exit keeps a socket to its destination;
 // the datagrams between share the stream connection's rate control and have
-// repairs of their own (stream/brief.go). DNS (port 53) stays in the tunnel, where
-// the names desk reads the answers.
+// repairs of their own (stream/brief.go). A question about a name is no flow: the exit
+// asks it, and the answer comes as if it had been a packet's (ask).
 //
 // A connection is placed when its first packet (for TCP, a SYN) is seen and
 // stays where it was placed: one that began in the tunnel -- before this
@@ -42,13 +45,15 @@ type streamRouter struct {
 	udp    bool // UDP goes as datagrams on streams
 	http3  bool // HTTP/3 goes like other UDP; if not, it is turned down where TCP goes as streams (noHTTP3)
 	toApps func([]byte) error
+	// before are those that see what is for the tunnel first, and so the answers to questions.
+	before relay.Routers
 	own    netip.Prefix // the adapter's network: what is for it goes as packets, from this end's own address
 	own6   netip.Prefix // and its IPv6 one, where IPv6 is carried
 	fit    fit          // what a datagram has to fit, where the adapter takes larger (within 0: it does not)
 	// stray says of a source that nothing can be answered to it through the
-	// tunnel: an address of this machine's other interfaces. nil where other
-	// machines' traffic comes in too.
-	stray func(netip.Addr) bool
+	// tunnel: an address of this machine's other interfaces. nil: of none.
+	stray   func(netip.Addr) bool
+	gateway bool // other machines' traffic comes in too, and none is
 
 	mu        sync.Mutex
 	flows     map[flowKey]*flowState
@@ -86,6 +91,7 @@ const (
 	flowIdle    = 30 * time.Minute // a connection silent this long is forgotten
 	flowClosing = time.Minute      // and one that has sent FIN or RST, after this
 	udpIdle     = 2 * time.Minute  // a UDP flow silent this long (the engine lets go of it in one)
+	askedFor    = 10 * time.Second // an answer to a question about a name is waited for this long
 	flowSweep   = 30 * time.Second
 )
 
@@ -93,13 +99,31 @@ func newStreamRouter(engine injector, tcp, udp bool) *streamRouter {
 	return &streamRouter{engine: engine, tcp: tcp, udp: udp, flows: make(map[flowKey]*flowState), now: time.Now}
 }
 
+// goBy has the connections that begin from now on go as d says.
+func (r *streamRouter) goBy(d *conf.Doc) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tcp, r.udp, r.http3 = d.Bool("streams.tcp", true), d.Bool("streams.udp", false), d.Bool("streams.http3", false)
+	r.gateway = d.Bool("gateway.enabled", false)
+	return nil
+}
+
+// takes says whether TCP, and UDP, are to go as streams.
+func (r *streamRouter) takes() (tcp, udp bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.tcp, r.udp
+}
+
 // setOpener gives the router the client that opens streams.
 func (r *streamRouter) setOpener(o streamOpener) { r.opener.Store(&openerBox{o}) }
 
 // placedOpener is an opener with more than one client behind it: openerTo is
-// the one a connection to addr goes by, nil when there is none to carry it.
+// the one a connection to addr goes by, and openerOf the one that pkt does, which is of
+// none; nil when there is none to carry it.
 type placedOpener interface {
 	openerTo(addr netip.Addr) relay.Transport
+	openerOf(pkt []byte) relay.Transport
 }
 
 // wayTo is where a connection to addr goes (bookedDialer).
@@ -116,7 +140,7 @@ func (r *streamRouter) wayTo(addr string) flows.Way {
 // the client that has it carries them.
 func (r *streamRouter) available(udp bool, dst netip.Addr) bool {
 	b := r.opener.Load()
-	if b == nil || (r.own.IsValid() && r.own.Contains(dst)) || (r.own6.IsValid() && r.own6.Contains(dst)) {
+	if b == nil || r.within(dst) {
 		return false
 	}
 	var o any = b.streamOpener
@@ -131,6 +155,46 @@ func (r *streamRouter) available(udp bool, dst netip.Addr) bool {
 	}
 	so, ok := o.(streamOpener)
 	return r.tcp && ok && so.StreamsAvailable()
+}
+
+// within says whether dst is in the adapter's own networks.
+func (r *streamRouter) within(dst netip.Addr) bool {
+	return r.own.IsValid() && r.own.Contains(dst) || r.own6.IsValid() && r.own6.Contains(dst)
+}
+
+// ask has the exit that a question about a name goes by ask it itself, and says whether it does.
+func (r *streamRouter) ask(k flowKey, pkt []byte) bool {
+	b := r.opener.Load()
+	if _, udp := r.takes(); !udp || b == nil || r.within(k.dst.Addr()) {
+		return false
+	}
+	var o any = b.streamOpener
+	if p, ok := o.(placedOpener); ok {
+		o = p.openerOf(pkt)
+	}
+	d, ok := o.(datagramOpener)
+	if !ok || !d.DatagramsAvailable() {
+		return false
+	}
+	_, q, _ := behindIP(pkt)
+	q = bytes.Clone(q[8:])
+	go func() {
+		f, err := d.OpenUDP(k.dst.String())
+		if err != nil {
+			return // it is asked again, as one that was lost is
+		}
+		defer f.Close()
+		_ = f.SetReadDeadline(time.Now().Add(askedFor))
+		if f.SendDatagram(q) != nil {
+			return
+		}
+		if a, err := f.ReadDatagram(); err == nil {
+			if pkt, ok := names.Packet(k.dst, k.src, a); ok && r.before.RouteInbound(pkt) {
+				_ = r.toApps(pkt)
+			}
+		}
+	}()
+	return true
 }
 
 // unreached says whether the exit a connection to dst goes by has had no session yet.
@@ -169,8 +233,11 @@ func (r *streamRouter) RouteOutbound(pkt []byte) bool {
 	k, flags, ok := tcpFlow(pkt)
 	if !ok {
 		var udp bool
-		if k, udp = udpFlow(pkt); !udp || k.dst.Port() == 53 {
-			return true // DNS stays in the tunnel, where the names desk reads its answers
+		if k, udp = udpFlow(pkt); !udp {
+			return true
+		}
+		if k.dst.Port() == 53 {
+			return !r.ask(k, pkt)
 		}
 		flags = tcpSYN // a UDP flow is placed at its first packet, whatever it is
 	}
@@ -179,8 +246,9 @@ func (r *streamRouter) RouteOutbound(pkt []byte) bool {
 	f := r.flows[k]
 	if f == nil {
 		if flags&tcpSYN == 0 || flags&tcpACK != 0 {
+			stray := !k.udp && !r.gateway && r.stray != nil && r.stray(k.src.Addr())
 			r.mu.Unlock()
-			if !k.udp && r.stray != nil && r.stray(k.src.Addr()) {
+			if stray {
 				// It went out beside the tunnel until its address was routed
 				// into it. The engine resets what it does not know, and the
 				// program opens another connection now and not at a timeout.

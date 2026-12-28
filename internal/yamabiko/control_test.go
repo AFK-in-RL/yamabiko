@@ -24,6 +24,7 @@ import (
 	"github.com/AFK-in-RL/tsubasa/logs"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/sizing"
+	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"net/netip"
 	"path/filepath"
 )
@@ -44,69 +45,9 @@ func (f *fakeControlTransport) SwitchTo(i int) error {
 	return nil
 }
 
-func TestLocalGuard(t *testing.T) {
-	h := localGuard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	cases := []struct {
-		name   string
-		remote string
-		hdr    map[string]string
-		want   int
-	}{
-		{"loopback v4", "127.0.0.1:5000", nil, http.StatusOK},
-		{"loopback v6", "[::1]:5000", nil, http.StatusOK},
-		{"remote peer blocked", "203.0.113.7:5000", nil, http.StatusForbidden},
-		{"cross-site fetch blocked", "127.0.0.1:5000", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
-		{"same-origin fetch ok", "127.0.0.1:5000", map[string]string{"Sec-Fetch-Site": "same-origin"}, http.StatusOK},
-		{"foreign origin blocked", "127.0.0.1:5000", map[string]string{"Origin": "http://evil.example"}, http.StatusForbidden},
-		{"loopback origin ok", "127.0.0.1:5000", map[string]string{"Origin": "http://127.0.0.1:5000"}, http.StatusOK},
-		{"localhost origin ok", "127.0.0.1:5000", map[string]string{"Origin": "http://localhost:5000"}, http.StatusOK},
-		{"uppercase localhost origin ok", "127.0.0.1:5000", map[string]string{"Origin": "https://LOCALHOST:5000"}, http.StatusOK},
-		{"non-http loopback origin blocked", "127.0.0.1:5000", map[string]string{"Origin": "file://localhost"}, http.StatusForbidden},
-		{"userinfo origin blocked", "127.0.0.1:5000", map[string]string{"Origin": "http://evil.example@localhost"}, http.StatusForbidden},
-	}
-	for _, c := range cases {
-		req := httptest.NewRequest("POST", "/switch?exit=x", nil)
-		req.Host = "127.0.0.1:9301"
-		req.RemoteAddr = c.remote
-		for k, v := range c.hdr {
-			req.Header.Set(k, v)
-		}
-		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, req)
-		if rr.Code != c.want {
-			t.Errorf("%s: got %d, want %d", c.name, rr.Code, c.want)
-		}
-	}
-}
-
-func TestLocalGuardRejectsReboundHost(t *testing.T) {
-	h := localGuard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	for _, host := range []string{"evil.example:9301", "localhost.evil.example", "192.0.2.1:9301", ""} {
-		req := httptest.NewRequest(http.MethodGet, "/config", nil)
-		req.RemoteAddr = "127.0.0.1:5000"
-		req.Host = host
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, req)
-		if rr.Code != http.StatusForbidden {
-			t.Errorf("Host %q: status = %d, want 403", host, rr.Code)
-		}
-	}
-	for _, host := range []string{"localhost:9301", "LOCALHOST:9301", "127.0.0.1:9301", "[::1]:9301"} {
-		req := httptest.NewRequest(http.MethodGet, "/status", nil)
-		req.RemoteAddr = "127.0.0.1:5000"
-		req.Host = host
-		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Errorf("Host %q: status = %d, want 200", host, rr.Code)
-		}
-	}
-}
-
 func TestControlReadEndpointRequiresGET(t *testing.T) {
 	addr := freeTCPAddr(t)
-	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil, nil)
+	stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +81,7 @@ func TestControlReadEndpointRequiresGET(t *testing.T) {
 func TestControlSwitchRequiresPOST(t *testing.T) {
 	addr := freeTCPAddr(t)
 	tr := &fakeControlTransport{}
-	stop, _, err := runControl(addr, tr, []string{"a", "b"}, "", nil, nil, nil, nil)
+	stop, _, err := atAddress(addr, tr, []string{"a", "b"}, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +154,7 @@ func TestControlNodesLeavesFakeTCPUnderALookUnprobed(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := freeTCPAddr(t)
-	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
+	stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +207,7 @@ func TestControlNodesUsesGlobalPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := freeTCPAddr(t)
-	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
+	stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,11 +276,21 @@ func TestControlNodesSaysTheLeastOfThree(t *testing.T) {
 	}
 	w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "http://127.0.0.1/nodes", nil)
 	r.RemoteAddr = "127.0.0.1:1"
-	newControl(&fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil).ServeHTTP(w, r)
+	newControl(&fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil).ServeHTTP(w, r)
 	var nodes []nodeStat
 	if err := json.Unmarshal(w.Body.Bytes(), &nodes); err != nil || len(nodes) != 1 || !nodes[0].OK || nodes[0].RTTms >= 250 || asked.Load() != 3 {
 		t.Fatalf("%s, asked %d times: %v", w.Body, asked.Load(), err)
 	}
+}
+
+// atAddress is runControl with all of it at an address and port, as where no socket file can be
+// had: for tests of what is asked there, and not of who may.
+func atAddress(addr string, cli relay.Transport, exits []string, cfgPath string, apps *appsRouter, desk *names.Desk, quit func()) (stop func(), where string, err error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, "", err
+	}
+	return answers(newControl(cli, exits, cfgPath, apps, desk, quit), cfgPath, ln), addr, nil
 }
 
 func freeTCPAddr(t *testing.T) string {
@@ -396,7 +347,7 @@ func TestControlNodesChecksPlainExits(t *testing.T) {
 			t.Fatal(err)
 		}
 		addr := freeTCPAddr(t)
-		stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
+		stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -466,7 +417,7 @@ func TestControlNodesChecksPlainExits(t *testing.T) {
 
 func TestControlLogs(t *testing.T) {
 	addr := freeTCPAddr(t)
-	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil, nil)
+	stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +483,7 @@ func TestControlQuit(t *testing.T) {
 	}
 	addr := freeTCPAddr(t)
 	asked := make(chan struct{}, 4)
-	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil, func() { asked <- struct{}{} })
+	stop, _, err := atAddress(addr, &fakeControlTransport{}, []string{"a"}, "", nil, nil, func() { asked <- struct{}{} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -566,7 +517,7 @@ func TestControlQuit(t *testing.T) {
 
 	// With nothing to stop it by, it says so.
 	addr2 := freeTCPAddr(t)
-	stop2, _, err := runControl(addr2, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil, nil)
+	stop2, _, err := atAddress(addr2, &fakeControlTransport{}, []string{"a"}, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
