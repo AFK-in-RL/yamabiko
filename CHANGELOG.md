@@ -13,6 +13,41 @@ What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
 
+## 313.71 — 2026-12-29
+
+It works with a server of any 310, 312 or 313. **One of up to 313.43 should be updated**: whoever has a password of it
+can stop it.
+
+### Added
+
+- **The panel on a Linux desktop**, for amd64 and arm64: the archives that end in `-panel`. (Those without are for servers and
+  routers, as before.) Unpack one, open `yamabiko_gui`, paste the link and press **Start service**. It is among the
+  applications from then on and has an icon in the tray where the desktop has a tray, what a rule asks about comes as a
+  notification with both answers, and it is updated from within. Gone through on GNOME 48, on X11 and on Wayland; on KDE
+  Plasma 6.3 the window, the tray and the notifications have been.
+- **yamabiko as a service of Linux**, where systemd runs that: `sudo yamabiko -install -config yamabiko.toml`, and
+  `-uninstall`. An administrator's password is asked for then and not at any start after it, it is started again when it
+  crashes, and it starts with the system if that is wanted. The panel makes it one at the first start.
+  ([yamabiko-linux.md](deploy/yamabiko-linux.md).)
+
+### Changed
+
+- **Rules by names hold on a Linux without systemd-resolved** and without a resolver of its own, as a Debian desktop is: what
+  its programs ask the router is led into the tunnel. Up to now the names went past yamabiko there, and it said so in
+  the log. Root's own programs are left as they are, and `dns = []` leaves all of it alone.
+
+### Fixed
+
+- **On an iPhone the VPN has more memory to spare before the system ends it.** 313.70 was ended on a phone
+  still: "the VPN was ended by the system". yamabiko asks the system what is left before it takes more, and not only
+  each time garbage was collected, for in between all that a phone has open may begin anew: when the VPN starts, or
+  the network is another. What waited behind a lost packet is not there twice any more when that comes. Played on
+  Linux with 45 MB to have, eight downloads at a time come to 37 MB, for 42 before, and are a quarter faster over
+  150 ms there and back; and where the network became another again and again under load, 313.70 took too much in 6 of
+  72 changes, this in 1 of 108. It has not been on a phone yet.
+- **The log says more of a VPN that was ended**: how much memory was left at the least, and how much of the rest was
+  yamabiko's own.
+
 ## 313.70 — 2026-12-29
 
 It works with a server of any 310, 312 or 313. **Update the server as well**: up to 313.43 whoever has a password of

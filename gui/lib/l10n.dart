@@ -49,10 +49,15 @@ String tr(String english, [Map<String, Object?> args = const {}]) {
   });
 }
 
-/// Whether the panel is on a Mac, and what it calls the system that yamabiko can
-/// be a service of.
+/// Whether the panel is on a Mac, or on Linux, and what it calls the system that
+/// yamabiko can be a service of.
 bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
-String get system => onMac ? 'macOS' : 'Windows';
+bool get onLinux => defaultTargetPlatform == TargetPlatform.linux;
+String get system => onMac
+    ? 'macOS'
+    : onLinux
+        ? 'Linux'
+        : 'Windows';
 
 /// parseLang reads what saveLang wrote: a language's code. Anything else is
 /// null, and the panel is in English.

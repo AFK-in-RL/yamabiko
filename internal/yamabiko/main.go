@@ -32,7 +32,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -233,13 +232,13 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
 	// A process told how much memory to keep within holds less of what its
 	// streams have not sent: see sendBufferFor.
-	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))
+	cfg.StreamSendBuffer = sendBufferFor(memory.Limit())
 	cfg.StreamSendTotal = cfg.StreamSendBuffer
 	if memory.Short() {
 		cfg.StreamRoom = memory.Room
 	}
 	if cfg.ConnWindow = connWindow; connWindow == 0 {
-		cfg.ConnWindow = connWindowFor(debug.SetMemoryLimit(-1))
+		cfg.ConnWindow = connWindowFor(memory.Limit())
 	}
 	cfg.Calib.DiscoverMTU = doc.Bool("pmtu", true)
 	if verbose || doc.Bool("verbose", false) {
