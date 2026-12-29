@@ -93,6 +93,11 @@ exits    = ["home=server.example:15300"]
 tun-addr = "10.9.0.2/24"              # another on each of your devices
 control  = "unix:yamabiko.sock"       # for the panel: a file beside this one, no port
 
+[route]
+# Everything goes through the tunnel. A country's code here, "jp" say, keeps
+# that country's networks off it. Left out, this is "cn".
+domestic = "none"
+
 [fec]
 enabled = true
 
@@ -125,9 +130,9 @@ the speed.
 [When it is slow](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#when-it-is-slow)
 has the other causes.
 
-All traffic now goes through the tunnel, except domestic addresses, which stay
-on your ordinary connection (`route.domestic`), and names found to be
-served domestically (see *How names are sorted*). Without administrator rights,
+All traffic now goes through the tunnel. With a home country (`route.domestic`)
+its addresses stay on your ordinary connection, and so do names found to be
+served there (see *How names are sorted*). Without administrator rights,
 set `socks-listen = "127.0.0.1:1080"` and point applications at that proxy,
 which sends everything it is given through the tunnel. `mode = "adapter"`
 makes it the adapter again with that line left where it is. On Linux, let a UDP
