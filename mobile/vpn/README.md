@@ -1,16 +1,17 @@
 # yamabiko as a VPN on iOS
 
-**State: in use on one phone.** A contributor runs it on iOS 16.4, installed
+**State: on two phones so far.** A contributor runs it on iOS 16.4, installed
 with TrollStore. Of 310.34, over a day: it carries traffic and goes on after
 sleep; the extension came to 32 to 35 MB of the 50 it may take; the system put
 8 % of the battery down to it, with much testing that day. Three things were
 wrong, and are put right since: the tunnel could end by itself on a change
 between Wi-Fi and mobile data (most likely for want of memory), it did not
 start while the first of its nodes did not answer, and the application showed
-nothing of it. What is new has not been on a phone yet, and it is all that is seen: the
-application is the desktop's panel now. The Go side is tested on a desktop
-(below); the application is compiled by the continuous build, the only Mac it has
-met, and gone through there in a simulator, which has no VPN.
+nothing of it. Of 313.43, whose application is the desktop's panel: it runs, and on the
+other phone the system ended the VPN, most likely for its memory. What is done about
+that (below) has not been on a phone yet. The Go side is tested on a desktop; the
+application is compiled by the continuous build, the only Mac it has met, and gone
+through there in a simulator, which has no VPN.
 
 The trial beside it (`../trial`) runs the proxy inside one application and
 carries that application's own fetches. This is the other thing: the
@@ -22,8 +23,7 @@ tunnel and goes on when the application is not in front.
 - **The core** is yamabiko's own, the code the command runs with an adapter:
   `yamabiko.RunTunnel` (`internal/yamabiko/tunnel.go`) behind package
   `mobile`'s `StartTunnel`, `InputPacket`, `StopTunnel`, `TunnelControl`,
-  `Settings`, `FirstConfig`, `DeriveKeys`, `PrimeKeys` and `SetMemoryLimit`,
-  bound with gomobile.
+  `Settings`, `FirstConfig`, `DeriveKeys` and `PrimeKeys`, bound with gomobile.
   On a phone the adapter is the system's: the core is handed each packet,
   hands back the packets for the adapter, and says what address, routes and
   resolvers the adapter is to have. It changes nothing of the system.
@@ -89,8 +89,10 @@ of the system and moves single addresses with routes too. Here:
   and takes that back when none is. No phone has run this yet.
 
 Lanes, streams, the names desk with its rules and probes, nodes and exits,
-moves without a restart, the list of connections: as with the command. Not here:
-rules by application (`[apps]`), the gateway, the proxy for other devices, the
+moves without a restart, the list of connections, and rules by name, network, country,
+port, time: as with the command. Not here: rules about programs (`app,…`, and
+conditions that ask for `app`), since the system does not say whose a connection is; the
+gateway, the proxy for other devices, the
 transports under TCP headers (a server whose link says one is spoken with over
 UDP, which it takes beside), and what `control` and `metrics` listen on.
 
@@ -121,15 +123,23 @@ run in neither.
 
 Not checked by anyone:
 
-- on a device, what has changed since 310.34; and the excluded routes being
+- on a device, what has changed since 313.43; and the excluded routes being
   taken;
 - memory above all. The system ends an extension the moment it passes 50 MB, and
-  leaves no report of it: the VPN has turned itself off. The core is told to
-  keep within what the system says is left as it starts, less 4 MB, and what the
-  exit may send ahead of what the applications have read is held to a quarter of
-  that (`conn-window` sets it). Played on Linux, with two hundred connections, a
-  download, and all of them opened again on another network, the core came to
-  58 MB with 310.34 and comes to 38.
+  leaves no report of it: the VPN has turned itself off. The core asks the system what
+  is left, at its start and each time garbage was collected, and keeps within that less
+  5 MB; the exit may send ahead of what the applications have read by as much as there
+  is room for, a third of all that at the most (`conn-window` sets it). Played on Linux
+  with 43 MB to have, seven being the system's own part, the core comes to 40 at the
+  most: with sixteen downloads at a time (313.43 came to 44), sixteen uploads (84),
+  downloads whose application is put aside (50), and eight of each with two hundred
+  connections when the network becomes another (154). Should memory be full all the same, a new
+  connection is not heard (the program asks again in a second), uploads wait, and what
+  comes ahead of a gap is as lost. It took that when the network became another every
+  1.6 seconds, with all of it opened anew each time: it came to 43 then, where it had
+  passed 70. A run that did not come to its end is told
+  of in the log of the next: the least memory it had left, and the error if it was one of
+  the core's.
 
 ## Building
 
