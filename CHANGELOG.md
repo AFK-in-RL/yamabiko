@@ -22,7 +22,8 @@ the tsubasa **wire protocol version** and what each can do;
   name that gets through, which you have to know: `look-name` takes several, with commas, and one that works is found and
   remembered. The server is to be as new: with one of up to 313.71 most answers take one to three seconds.
   [Setups](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#where-each-connection-is-cut-after-a-few-packets) says
-  what to do there. Settings, Paths and sessions has a switch for it (`renew-flows`).
+  what to do there. Settings, Paths and sessions has a switch for it (`renew-flows`). (Measured there by derpcrawler, on X, who also
+  found that names which are cut were never given up.)
 - **A lane with several exits leaves one whose connections the network cuts** for one where they go on.
 - **Names of your own network open with the tunnel up**, on every system: those under `.lan`, `.home.arpa`, `.local` and the like
   are asked of its own resolver. A rule for them comes first.
