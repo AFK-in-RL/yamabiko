@@ -46,7 +46,7 @@ the tsubasa **wire protocol version** and what each can do;
   4 Mbit/s each had 1, and they have all they want. Where one of two is held back and the other is not, a download has 174 in
   place of 3.7. The server is to be new as well where what is more is dropped, and by a new one pages come sooner beside
   downloads.
-  ([How to set them up](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#small-machines-in-front-of-a-server))
+  ([How to set them up](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/server.md#small-machines-in-front-of-a-server))
 - **What nobody waits for can go last**: `backup = ["goes:last", "far"]`, for updates, backups and copies to a cloud. It has what all
   else by that server leaves, both ways, and one packet in sixteen while that wants all there is. By a line of 130 Mbit/s
   that loses 8 %, with eight downloads under way that nobody waits for, another has 70 Mbit/s in place of 10, and a film
@@ -77,7 +77,7 @@ the tsubasa **wire protocol version** and what each can do;
   issue 25.)
 - **The adapter alone**: with `auto = false` under `[route]` yamabiko sets no routes, no resolvers and nothing about IPv6, for a
   machine whose routes are somebody else's to set, as a router with BGP. With `let-in = true` what begins at the server's
-  side reaches the networks behind it as well. ([How](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/setups.md#a-machine-that-sets-its-own-routes); asked for by
+  side reaches the networks behind it as well. ([How](docs/systems.md#a-router-that-sets-its-own-routes); asked for by
   YuChow9527, issue 18.)
 - **When the route that keeps the server outside the tunnel goes, yamabiko makes one.** On Linux, macOS and FreeBSD its own
   packets went into the tunnel without it. It made such a route again where it had made the first, and not where somebody
@@ -242,7 +242,7 @@ can stop it.
 - **yamabiko as a service of Linux**, where systemd runs that: `sudo yamabiko -install -config yamabiko.toml`, and
   `-uninstall`. An administrator's password is asked for then and not at any start after it, it is started again when it
   crashes, and it starts with the system if that is wanted. The panel makes it one at the first start.
-  ([yamabiko-linux.md](deploy/yamabiko-linux.md).)
+  ([yamabiko-linux.md](docs/systems.md#linux).)
 
 ### Changed
 
