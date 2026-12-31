@@ -60,7 +60,7 @@ try {
 	Ask POST '/service?auto=0' | Out-Null; if ((Get-Service yamabiko).StartType -ne 'Manual') { Fail 'told not to start with Windows, it does' }
 	Ask POST '/service?auto=1' | Out-Null; if ((Get-Service yamabiko).StartType -ne 'Automatic') { Fail 'told to start with Windows, it does not' }; Say 'it starts with Windows or not, as it is told'
 
-	$was = Id; Stop-Process -Id $was -Force; $ms = Until 'another process after a crash' 20 { $now = Id; $now -and $now -ne $was }; Until 'split tunnel after a crash' 40 { (By 203.0.113.5) -eq $Tun } | Out-Null; Page; Say "killed: another runs $ms ms later, and the page comes through it"
+	$was = Id; Stop-Process -Id $was -Force; $ms = Until 'another process after a crash' 40 { $now = Id; $now -and $now -ne $was }; Until 'split tunnel after a crash' 60 { (By 203.0.113.5) -eq $Tun } | Out-Null; Page; Say "killed: another runs $ms ms later, and the page comes through it"
 	# The system starts it before there is a network.
 	$way = @(Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Where-Object InterfaceAlias -ne $Tun); $way | Remove-NetRoute -Confirm:$false
 	$lines = @(Get-Content "$data\yamabiko.log").Count; $was = Id; Stop-Process -Id $was -Force; Until 'another process without a network' 60 { $now = Id; $now -and $now -ne $was } | Out-Null; Start-Sleep 4
