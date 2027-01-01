@@ -66,7 +66,8 @@ systemd.
 - **In a container**, or as a proxy without root, let UDP sockets hold more, on the host:
   `sysctl -w net.core.rmem_max=8388608`.
 - **A machine that nobody sits at** can run it with fewer rights:
-  [`yamabiko.service`](../deploy/systemd/yamabiko.service) is a unit to start from.
+  [`yamabiko.service`](../deploy/systemd/yamabiko.service) is a unit to start from. The panel makes a service of
+  the same name: have one of the two.
 
 ## OpenWrt
 
@@ -81,8 +82,8 @@ to be installed. It is a preview.
 - **Choose which apps use the tunnel** under *Settings*, *Tunnel*. Rules by program are for computers.
 - **Have it always on**: in Android's settings under *Network & internet*, *VPN*, yamabiko, turn on *Always-on
   VPN*. *Block connections without VPN* also keeps apps off the network while yamabiko is off.
-- **Private DNS**: leave it at *Automatic*. A resolver that you name there is asked directly, and rules by
-  site do not hold then.
+- **Private DNS**: if you have named a resolver there, Android asks it directly. yamabiko then takes the names
+  from the connections.
 - **Going as TCP** is not possible on a phone. A server set to it is reached over UDP.
 - **If the VPN stops when you swipe yamabiko away**, or after a while in the background, the phone's maker
   ends apps to save battery. Allow yamabiko to start by itself and to run in the background without limits.
@@ -167,6 +168,6 @@ own network from sending to the adapter's address, and touches nothing that is r
   [network of your machines](https://github.com/AFK-in-RL/tsubasa/blob/main/docs/machines.md).
 - **After a crash or a kill** some routes may be left. The next start removes them, and so does a restart of
   the system.
-- **A browser with DNS of its own** hides its questions from yamabiko, and rules by site do not hold for it.
-  Turn off *secure DNS* (DNS over HTTPS) in the browser's settings.
+- **A browser with DNS of its own** hides its questions from yamabiko. For HTTPS and HTTP the name is then
+  read from the connection, and your rules still hold.
 - **A browser is kept off HTTP/3**, because TCP is faster here. `http3 = true` under `[streams]` lets it.
