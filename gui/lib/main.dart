@@ -1042,6 +1042,7 @@ class _HomeShellState extends State<HomeShell>
 
   Future<void> _askVersion() async {
     if (!(_launcher?.service ?? false)) return;
+    if (kReleaseMode && CoreLauncher.keeps) _launcher!.sayWhere();
     final v = await _launcher!.version();
     if (mounted) setState(() => _beside = v);
   }
@@ -1108,6 +1109,7 @@ class _HomeShellState extends State<HomeShell>
   void _vpnNow() {
     setState(() {
       if (vpn.value.$1 != Vpn.on) _forget();
+      _misses = 0;
     });
     _poll();
   }
@@ -1324,7 +1326,9 @@ class _HomeShellState extends State<HomeShell>
           _error = e is NoContact ? e.why : '$e';
           // One missed answer is a hiccup; three in a row and the figures on
           // the board are no longer anyone's: take them down.
-          if (++_misses >= 3 && _status != null && !_anew) _forget();
+          if (++_misses >= 3 && _status != null && !_anew && !_starting) {
+            _forget();
+          }
         });
         if (_status == null && _atRest == null) _lookAtRest();
       }
@@ -1634,11 +1638,23 @@ class _HomeShellState extends State<HomeShell>
               }
             }),
         // What these show is in the VPN.
+        _Tab.service ||
+        _Tab.machines ||
+        _Tab.names ||
+        _Tab.flows ||
+        _Tab.logs
+            when _phone &&
+                _status == null &&
+                _misses > 2 &&
+                vpn.value.$1 == Vpn.on =>
+          const Unheard(),
         _Tab.machines ||
         _Tab.names ||
         _Tab.flows ||
         _Tab.logs when _phone && _status == null =>
-          AtRest(starting: _starting, onStart: _startCore),
+          vpn.value.$1 == Vpn.off
+              ? AtRest(starting: _starting, onStart: _startCore)
+              : const Center(child: CircularProgressIndicator()),
         _Tab.service => DashboardView(
             status: _status,
             atRest: _atRest ?? const [],
@@ -1671,7 +1687,7 @@ class _HomeShellState extends State<HomeShell>
             onWithSystem: (_launcher?.canBeService ?? false)
                 ? (v) => setState(() => _withSystem = v)
                 : null,
-            starting: _starting || _phone && vpn.value.$1 == Vpn.starting,
+            starting: _starting || _phone && vpn.value.$1 != Vpn.off,
             stoppedHere: _stoppedHere || _phone && vpn.value.$1 == Vpn.off,
           ),
         _Tab.machines => MachinesView(
@@ -2272,6 +2288,30 @@ class AtRest extends StatelessWidget {
             )
           else if (onWithSystem != null)
             WithSystem(withSystem, onChanged: starting ? null : onWithSystem),
+        ]),
+      ));
+}
+
+/// The VPN is on, and nothing is heard of it.
+class Unheard extends StatelessWidget {
+  const Unheard({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+          child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.side),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ServiceMark(Service.unknown, size: 56),
+          const SizedBox(height: 14),
+          Text(tr('Status not available'),
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(
+              tr('The VPN is on and does not answer. Turn it off and on again.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.inkSoft)),
         ]),
       ));
 }

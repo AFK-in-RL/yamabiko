@@ -504,7 +504,9 @@ func run(path string, verbose bool) {
 		anew.Fatalf("yamabiko: routes: %v", err)
 	}
 	defer routes.Close()
-	defer netcfg.Shelter(dev.Name(), own4.Addr(), own6.Addr())()
+	if setsRoutes(doc) { // else the rules of this system are for others to set, as its routes are
+		defer netcfg.Shelter(dev.Name(), own4.Addr(), own6.Addr())()
+	}
 	outside := besideTunnel(routes.Out)
 	var desk *names.Desk
 	stands := func(a netip.Addr) (s names.Stand, ok bool) {

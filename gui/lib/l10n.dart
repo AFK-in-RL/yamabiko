@@ -191,6 +191,9 @@ const Map<String, String> ja = {
 
   // The service page.
   'Service stopped': '運行停止中',
+  'Status not available': '運行情報を取得できません',
+  'The VPN is on and does not answer. Turn it off and on again.':
+      'VPN はオンですが、応答がありません。一度オフにしてから、もう一度オンにしてください。',
   'Stopped': '停止中',
   'The system ended the VPN, most likely for the memory it took.':
       'システムが VPN を終了しました。メモリの使いすぎが原因と考えられます。',
@@ -1180,6 +1183,9 @@ const Map<String, String> zh = {
   'yamabiko could not be started: {error}': '无法启动 yamabiko：{error}',
   // The service page.
   'Service stopped': '已停止运行',
+  'Status not available': '无法取得运行状况',
+  'The VPN is on and does not answer. Turn it off and on again.':
+      'VPN 已开启，但没有应答。请关闭后重新开启。',
   'Stopped': '已停止',
   'The system ended the VPN, most likely for the memory it took.':
       'VPN 已被系统终止，可能是内存占用超过了系统限制。',

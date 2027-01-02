@@ -76,7 +76,11 @@ func answerAfter(w http.ResponseWriter, r *http.Request, n *news.News, look, whi
 		}
 		select {
 		case <-r.Context().Done():
-			return
+			if r.Context().Err() != context.DeadlineExceeded {
+				return
+			}
+			since = "" // it has waited long enough (Tunnel.Control): what there is will do
+			continue
 		case <-next:
 		case <-again:
 		}
